@@ -23,9 +23,61 @@ problem details with media type `application/problem+json`:
 
 `errors` is present only for validation failures.
 
-## `GET /health`
+## Health
 
-Liveness check. No authentication. Returns `200 {"status": "ok"}`.
+- `GET /health`: liveness. No authentication, never touches the database.
+  Returns `200 {"status": "ok"}`.
+- `GET /ready`: readiness. Returns `200 {"status": "ready"}` when the database
+  answers, otherwise `503`. Container health checks use this one.
+
+## Dashboard authentication
+
+The dashboard uses one administrator account configured with
+`OPENOPS_ADMIN_USER` and `OPENOPS_ADMIN_PASSWORD_HASH` (create the hash with
+`openops-admin hash-password`). Sign-in is disabled (`503`) until both are set.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /auth/login` `{"username", "password"}` | `204` and a session cookie; `401` for any wrong username or password (same message); `429` after 5 failures from one address within 5 minutes |
+| `POST /auth/logout` | `204`; deletes the session and clears the cookie, also when the session has already expired |
+| `GET /auth/me` | `{"username"}` for a valid session, otherwise `401` |
+
+**Session cookie** `openops_session`: `HttpOnly`, `SameSite=Lax`, `Path=/`, and
+`Secure` unless `OPENOPS_SESSION_COOKIE_SECURE=false` is set explicitly (only for
+plain-HTTP setups such as the local demo). Only a hash of the token is stored. A
+session ends 12 hours after sign-in or after 2 hours without use, whichever comes
+first.
+
+**Cross-site request protection:** no CORS is enabled (the dashboard is served
+from the same origin); state-changing requests with an `Origin` header must come
+from `OPENOPS_ALLOWED_ORIGINS`; logout (and future changes made with a session)
+must also send `X-OpenOps-CSRF: 1`.
+
+**Client address:** `X-Forwarded-For` is used only when the request comes from an
+address in `OPENOPS_TRUSTED_PROXIES`; otherwise the connection address counts.
+
+## Servers (session required)
+
+Agent keys are not accepted on these endpoints.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /servers` | Every server with its status, last contact, latest sample (CPU, memory, root disk %, network rates in bytes/s) and passing/failing check counts |
+| `GET /servers/{id}` | One server: the above plus operating system, kernel, agent version, resource scope, uptimes, latest disk usage per mount and the latest result of each check; `404` if unknown |
+| `GET /servers/{id}/metrics?range=1h\|6h\|24h\|7d` | Aggregated history: CPU %, memory %, received and sent bytes/s, and disk usage % per mount; at most 300 points per series |
+
+**Status:** `unknown` until the first sample, `online` while the last contact is
+within three expected intervals (45 s with the default 15 s), `offline` after
+that. The rule assumes every agent uses the default 15 s interval.
+
+**Aggregation:** steps are 15 s (1 h), 90 s (6 h), 5 min (24 h) and 35 min (7 d).
+Network rates are computed between consecutive samples, using the real time
+between them, and then averaged per step; a counter that went backwards (agent
+or container restart) produces no rate rather than a negative one.
+
+The schema at `/openapi.json` is the contract: `frontend/openapi.json` and the
+TypeScript types in `frontend/src/api/schema.d.ts` are generated from it with
+`make api-types`, and CI fails if they are out of date.
 
 ## `POST /ingest`
 

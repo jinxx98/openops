@@ -1,4 +1,4 @@
-.PHONY: check check-agent check-backend check-frontend demo demo-down demo-reset demo-check demo-logs
+.PHONY: check check-agent check-backend check-frontend api-types demo demo-down demo-reset demo-check demo-logs
 
 check: check-agent check-backend check-frontend
 
@@ -10,6 +10,11 @@ check-backend:
 
 check-frontend:
 	$(MAKE) -C frontend lint typecheck test build
+
+# Regenerate the API contract used by the frontend (commit both files).
+api-types:
+	cd backend && uv run python scripts/dump_openapi.py ../frontend/openapi.json
+	npm --prefix frontend run api:types
 
 # ---------------------------------------------------------------- demo
 DEMO = docker compose -f deploy/compose.demo.yaml
