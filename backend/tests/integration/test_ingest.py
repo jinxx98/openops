@@ -32,6 +32,12 @@ def recent(seconds_ago: int) -> datetime:
     return (datetime.now(UTC) - timedelta(seconds=seconds_ago)).replace(microsecond=0)
 
 
+def distinct_timestamps(count: int) -> list[datetime]:
+    """One clock reading, then fixed offsets: calling recent() in a loop can repeat a second."""
+    base = recent(0)
+    return [base - timedelta(seconds=i + 1) for i in range(count)]
+
+
 @pytest.fixture
 async def key(sessions: async_sessionmaker[AsyncSession]) -> str:
     async with sessions() as session:
@@ -168,9 +174,10 @@ async def test_received_at_recorded(
 
 
 async def test_too_many_samples_is_422(client: httpx.AsyncClient, key: str) -> None:
-    batch = [sample(recent(i)) for i in range(501)]
+    batch = [sample(ts) for ts in distinct_timestamps(501)]
     response = await post(client, key, batch)
     assert response.status_code == 422
+    assert "at most 500 samples" in response.json()["detail"]
 
 
 async def test_non_json_body_is_422(client: httpx.AsyncClient, key: str) -> None:
@@ -212,7 +219,7 @@ async def test_largest_allowed_batch_is_stored(
         server, _ = await register_server(session, "big-01")
     disks = [{"mount": f"/m{i:02}", "used_bytes": 1, "total_bytes": 2} for i in range(32)]
     batch = IngestBatch.model_validate(
-        {"samples": [{**sample(recent(i + 1)), "disks": disks} for i in range(500)]}
+        {"samples": [{**sample(ts), "disks": disks} for ts in distinct_timestamps(500)]}
     )
     async with sessions() as session:
         loaded = await session.get(Server, server.id)
