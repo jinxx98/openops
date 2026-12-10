@@ -5,10 +5,12 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from openops.api.errors import Problem, install_problem_handlers
 from openops.api.middleware import BodySizeLimitMiddleware
-from openops.api.routes import health, ingest
+from openops.api.ratelimit import LoginRateLimiter
+from openops.api.routes import auth, health, ingest
 from openops.core.config import Settings, get_settings
 from openops.schemas.ingest import IngestBatch
 
@@ -43,7 +45,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None if production else "/openapi.json",
     )
+    app.state.settings = settings
+    app.state.login_limiter = LoginRateLimiter()
     install_problem_handlers(app)
+    # No CORS middleware on purpose: the dashboard is served from the same origin.
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=settings.max_ingest_bytes,
@@ -51,6 +56,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(ingest.router, prefix=API_PREFIX)
+    app.include_router(auth.router, prefix=API_PREFIX)
+    trusted = settings.trusted_proxy_list()
+    if trusted:
+        # X-Forwarded-For is honoured only from these addresses (e.g. the dashboard's nginx).
+        app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=trusted)
     _install_openapi(app)
     return app
 

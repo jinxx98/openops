@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from openops.api.deps import AgentServer, SessionDep
 from openops.api.errors import problem_responses
-from openops.core.config import get_settings
+from openops.api.origin import SettingsDep
 from openops.schemas.ingest import IngestBatch, IngestResult
 from openops.services.ingest import ingest
 
@@ -31,7 +31,7 @@ BODY_SCHEMA = {
     responses=problem_responses(401, 413, 422),
 )
 async def ingest_samples(
-    request: Request, server: AgentServer, session: SessionDep
+    request: Request, server: AgentServer, session: SessionDep, settings: SettingsDep
 ) -> IngestResult:
     """Store a batch of samples. Retried samples are reported as duplicates, not errors.
 
@@ -43,4 +43,4 @@ async def ingest_samples(
         batch = IngestBatch.model_validate_json(await request.body())
     except ValidationError as exc:
         raise RequestValidationError(exc.errors(include_url=False)) from exc
-    return await ingest(session, server, batch, now=datetime.now(UTC), settings=get_settings())
+    return await ingest(session, server, batch, now=datetime.now(UTC), settings=settings)

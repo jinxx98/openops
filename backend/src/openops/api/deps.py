@@ -1,15 +1,18 @@
 """Request dependencies shared by routes."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, Header
+from fastapi import Cookie, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from openops.api.errors import ProblemError
+from openops.api.origin import SettingsDep
 from openops.core.security import hash_api_key
 from openops.db import get_session
-from openops.models import Server
+from openops.models import Server, Session
 from openops.repositories.servers import ServerRepository
+from openops.services.auth import resolve_session
 
 UNAUTHORIZED = {"WWW-Authenticate": "Bearer"}
 
@@ -33,3 +36,20 @@ async def authenticated_server(
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 AgentServer = Annotated[Server, Depends(authenticated_server)]
+
+
+async def require_admin(
+    session: SessionDep,
+    settings: SettingsDep,
+    openops_session: Annotated[str | None, Cookie()] = None,
+) -> Session:
+    """Dashboard requests authenticate only with the session cookie (never an agent key)."""
+    row = None
+    if openops_session:
+        row = await resolve_session(session, settings, openops_session, datetime.now(UTC))
+    if row is None:
+        raise ProblemError(401, "Sign in to continue.")
+    return row
+
+
+AdminSession = Annotated[Session, Depends(require_admin)]
