@@ -17,7 +17,8 @@ SERVER ?= api-01
 SCENARIOS = cpu memory network disk disk-clear service-down service-up stop offline online backend-restart
 
 demo:
-	$(DEMO) --profile build build
+	$(DEMO) --profile build build agent-base
+	$(DEMO) build
 	$(DEMO) up -d --wait db backend
 	deploy/scripts/bootstrap-demo.sh
 	$(DEMO) up -d --force-recreate web-01 api-01 db-01
