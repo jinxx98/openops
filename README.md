@@ -18,6 +18,21 @@ operators.
 | `frontend/` | React + TypeScript dashboard (Vite) |
 | `docs/` | Architecture overview and decision records |
 
+## Development
+
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 22.22.2+ (or 24.15+).
+
+```sh
+(cd agent && uv sync)
+(cd backend && uv sync)
+(cd frontend && npm ci)
+make check   # lint, type checks, tests and frontend build for every package
+```
+
+Run the API locally with `make -C backend run` (health check at
+`http://127.0.0.1:8000/api/v1/health`) and the dashboard with
+`npm --prefix frontend run dev`.
+
 ## Documentation
 
 - [Architecture overview](docs/architecture.md)
