@@ -1,0 +1,22 @@
+# Environment files (keep only examples)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / frontend
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+
+# OS
+.DS_Store
