@@ -58,6 +58,7 @@ def test_host_scope_sample(tmp_path: Path) -> None:
     assert first.scope == "host"
     assert first.cpu_pct is None
     assert first.cpu_limit is None
+    assert (first.cpu_limit_source, first.mem_limit_source) == (None, "host")
     assert (first.mem_used_bytes, first.mem_limit_bytes) == (768_000, 1_024_000)
     assert (first.net_rx_bytes, first.net_tx_bytes) == (300, 30)
     assert first.host_uptime_s == 500.0
@@ -79,6 +80,14 @@ def test_cgroup_scope_sample(tmp_path: Path) -> None:
     assert sample.cpu_limit == 0.5
     assert sample.cpu_pct == 50.0
     assert (sample.mem_used_bytes, sample.mem_limit_bytes) == (300_000_000, 536_870_912)
+    assert (sample.cpu_limit_source, sample.mem_limit_source) == ("cgroup", "cgroup")
+
+
+def test_cpu_only_limit_marks_memory_limit_as_host(tmp_path: Path) -> None:
+    collector = make_collector(tmp_path, {**LIMITED, "memory.max": "max\n"}, ())
+    sample = collector.collect()
+    assert sample.mem_limit_bytes == 1_024_000
+    assert (sample.cpu_limit_source, sample.mem_limit_source) == ("cgroup", "host")
 
 
 def test_collector_records_errors_and_continues(tmp_path: Path) -> None:
@@ -115,6 +124,7 @@ def test_memory_limit_without_cpu_controller_does_not_crash(tmp_path: Path) -> N
     assert sample.scope == "cgroup"
     assert sample.cpu_limit == 2.0
     assert sample.mem_limit_bytes == 536_870_912
+    assert (sample.cpu_limit_source, sample.mem_limit_source) == ("host", "cgroup")
 
 
 def test_malformed_cgroup_files_fall_back_to_host_scope(tmp_path: Path) -> None:

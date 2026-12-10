@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from typing import Literal
 
 Scope = Literal["host", "cgroup"]
+# Where a limit comes from: the cgroup's own setting, or the host total used as a fallback.
+LimitSource = Literal["cgroup", "host"]
 
 
 @dataclass(frozen=True)
@@ -34,8 +36,10 @@ class Sample:
     scope: Scope
     cpu_pct: float | None
     cpu_limit: float | None
+    cpu_limit_source: LimitSource | None
     mem_used_bytes: int | None
     mem_limit_bytes: int | None
+    mem_limit_source: LimitSource | None
     net_rx_bytes: int | None
     net_tx_bytes: int | None
     host_uptime_s: float | None

@@ -16,8 +16,10 @@ def make_sample(**overrides: object) -> Sample:
         "scope": "cgroup",
         "cpu_pct": 93.46,
         "cpu_limit": 0.5,
+        "cpu_limit_source": "cgroup",
         "mem_used_bytes": 300,
         "mem_limit_bytes": 1000,
+        "mem_limit_source": "host",
         "net_rx_bytes": 1,
         "net_tx_bytes": 2,
         "host_uptime_s": 100.0,
@@ -36,6 +38,7 @@ def test_to_dict_is_json_serialisable() -> None:
     assert data["ts"] == "2026-12-10T14:40:12Z"
     assert data["cpu_pct"] == 93.5
     assert data["cpu_limit"] == 0.5
+    assert (data["cpu_limit_source"], data["mem_limit_source"]) == ("cgroup", "host")
     assert data["disks"] == [{"mount": "/", "used_bytes": 10, "total_bytes": 100}]
     assert data["system"]["hostname"] == "web-01"
     assert data["errors"] == {}

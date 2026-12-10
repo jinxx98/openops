@@ -11,14 +11,16 @@ from pathlib import Path
 import openops_agent
 from openops_agent.cgroup import (
     CGROUP_ROOT,
+    cpu_quota,
     detect_cgroup,
     effective_cpus,
+    memory_max,
     read_cgroup_cpu_usage_usec,
     read_cgroup_memory,
 )
 from openops_agent.cpu import CpuSampler
 from openops_agent.disk import read_disk_usage
-from openops_agent.model import DiskUsage, Sample, Scope, SystemInfo
+from openops_agent.model import DiskUsage, LimitSource, Sample, Scope, SystemInfo
 from openops_agent.procfs import (
     ETC,
     PROC,
@@ -65,10 +67,12 @@ class Collector:
         self.scope: Scope = "host" if self._cgroup is None else "cgroup"
         if self._cgroup is None or cgroup_cpus is None:
             self.cpu_limit: float | None = None
+            self.cpu_limit_source: LimitSource | None = None
             self._cpu = CpuSampler(read_host=lambda: read_host_cpu_times(proc_root))
         else:
             cg = self._cgroup
             self.cpu_limit = cgroup_cpus
+            self.cpu_limit_source = "cgroup" if cpu_quota(cg) is not None else "host"
             self._cpu = CpuSampler(
                 read_cgroup_usec=lambda: read_cgroup_cpu_usage_usec(cg),
                 cpus=self.cpu_limit,
@@ -97,11 +101,14 @@ class Collector:
                 return None
 
         cpu_pct = attempt("cpu", self._cpu.sample)
+        mem_source: LimitSource = "host"
         if self._cgroup is None:
             memory = attempt("memory", lambda: read_host_memory(self._proc))
         else:
             cg = self._cgroup
             memory = attempt("memory", lambda: read_cgroup_memory(cg, self._proc))
+            if attempt("memory", lambda: memory_max(cg)) is not None:
+                mem_source = "cgroup"
         network = attempt("network", lambda: read_net_bytes(self._proc))
         host_uptime = attempt("uptime", lambda: read_uptime(self._proc))
         init_uptime = (
@@ -125,8 +132,10 @@ class Collector:
             scope=self.scope,
             cpu_pct=cpu_pct,
             cpu_limit=self.cpu_limit,
+            cpu_limit_source=self.cpu_limit_source,
             mem_used_bytes=None if memory is None else memory[0],
             mem_limit_bytes=None if memory is None else memory[1],
+            mem_limit_source=None if memory is None else mem_source,
             net_rx_bytes=None if network is None else network[0],
             net_tx_bytes=None if network is None else network[1],
             host_uptime_s=host_uptime,
