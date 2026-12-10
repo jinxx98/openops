@@ -1,0 +1,22 @@
+# Example agent configuration. Environment variables OPENOPS_BACKEND_URL,
+# OPENOPS_API_KEY, OPENOPS_API_KEY_FILE, OPENOPS_INTERVAL_S and OPENOPS_MOUNTS
+# override the values below.
+
+[agent]
+backend_url = "https://openops.example.com"
+api_key_file = "/etc/openops/api-key"   # keep the key out of this file
+interval_s = 15
+mounts = ["/"]
+# ca_bundle = "/etc/openops/ca.pem"     # private CA for the backend's certificate
+# allow_insecure_http = false            # http:// is accepted only for loopback unless true
+
+[[checks]]
+name = "web"
+kind = "http"                            # process | tcp | http | systemd
+target = "http://127.0.0.1/"
+timeout_s = 2
+
+[[checks]]
+name = "ssh"
+kind = "tcp"
+target = "127.0.0.1:22"
