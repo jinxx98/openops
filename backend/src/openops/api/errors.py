@@ -91,7 +91,7 @@ def install_problem_handlers(app: FastAPI) -> None:
             {"loc": list(err["loc"]), "msg": err["msg"], "type": err["type"]}
             for err in exc.errors()
         ]
-        return problem_response(422, "The request body is not valid.", extra={"errors": errors})
+        return problem_response(422, "The request is not valid.", extra={"errors": errors})
 
     @app.exception_handler(Exception)
     async def handle_unexpected(_: Request, __: Exception) -> JSONResponse:

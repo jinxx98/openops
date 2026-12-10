@@ -1,5 +1,6 @@
 from openops.models.base import Base
 from openops.models.sample import DiskSample, MetricSample, ServiceCheck
 from openops.models.server import Server
+from openops.models.session import Session
 
-__all__ = ["Base", "DiskSample", "MetricSample", "Server", "ServiceCheck"]
+__all__ = ["Base", "DiskSample", "MetricSample", "Server", "ServiceCheck", "Session"]

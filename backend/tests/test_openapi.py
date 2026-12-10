@@ -39,3 +39,25 @@ def test_ingest_documents_error_responses() -> None:
 def test_docs_disabled_in_production() -> None:
     app = create_app(Settings(_env_file=None, environment="production"))
     assert app.docs_url is None and app.openapi_url is None
+
+
+def test_validation_errors_documented_as_problem_details() -> None:
+    document = create_app().openapi()
+    for path, operations in document["paths"].items():
+        for method, operation in operations.items():
+            response = operation["responses"].get("422")
+            if response is None:
+                continue
+            assert "application/problem+json" in response["content"], (method, path)
+    assert "HTTPValidationError" not in document["components"]["schemas"]
+
+
+def test_login_body_is_size_limited() -> None:
+    from fastapi.testclient import TestClient
+
+    response = TestClient(create_app()).post(
+        "/api/v1/auth/login",
+        content=b"{" + b" " * 20_000 + b"}",
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413

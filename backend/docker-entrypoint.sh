@@ -5,6 +5,6 @@
 set -e
 if [ "$#" -eq 0 ]; then
   alembic upgrade head
-  exec uvicorn openops.main:app --host 0.0.0.0 --port 8000
+  exec openops-serve --host 0.0.0.0 --port 8000
 fi
 exec "$@"

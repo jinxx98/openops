@@ -1,11 +1,13 @@
-"""Administration commands: `openops-admin create-server NAME`, `openops-admin rotate-key NAME`."""
+"""Administration commands: create-server, rotate-key, hash-password."""
 
 import argparse
 import asyncio
+import getpass
 import sys
 from collections.abc import Sequence
 
 from openops.core.config import get_settings
+from openops.core.passwords import hash_password
 from openops.db import create_engine, session_factory
 from openops.services.servers import (
     ServerExistsError,
@@ -42,9 +44,23 @@ async def _run(command: str, name: str) -> int:
         await engine.dispose()
 
 
+def _hash_password(from_stdin: bool) -> int:
+    """Print the argon2id hash for OPENOPS_ADMIN_PASSWORD_HASH. The password is never echoed."""
+    password = sys.stdin.readline().rstrip("\n") if from_stdin else getpass.getpass("Password: ")
+    if not password:
+        print("The password must not be empty.", file=sys.stderr)
+        return 1
+    print(hash_password(password))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="openops-admin")
     commands = parser.add_subparsers(dest="command", required=True)
+    hasher = commands.add_parser(
+        "hash-password", help="print the hash to use as OPENOPS_ADMIN_PASSWORD_HASH"
+    )
+    hasher.add_argument("--stdin", action="store_true", help="read the password from stdin")
     for command, help_text in (
         ("create-server", "register a server and print its API key"),
         ("rotate-key", "replace a server's API key"),
@@ -52,6 +68,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         sub = commands.add_parser(command, help=help_text)
         sub.add_argument("name")
     args = parser.parse_args(argv)
+    if args.command == "hash-password":
+        return _hash_password(args.stdin)
     return asyncio.run(_run(args.command, args.name))
 
 

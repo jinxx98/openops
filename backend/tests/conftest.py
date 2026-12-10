@@ -16,11 +16,13 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from alembic import command
+from openops.core.config import Settings
+from openops.core.passwords import hash_password
 from openops.db import create_engine, get_session, session_factory
 from openops.main import create_app
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TABLES = "servers, metric_samples, disk_samples, service_checks"
+TABLES = "servers, metric_samples, disk_samples, service_checks, sessions"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -107,10 +109,11 @@ def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return session_factory(engine)
 
 
-@pytest.fixture
-def app(sessions: async_sessionmaker[AsyncSession]) -> FastAPI:
-    """The real application, wired to the per-test database."""
-    application = create_app()
+ADMIN_PASSWORD = "correct horse battery staple"
+
+
+def wired_app(sessions: async_sessionmaker[AsyncSession], settings: Settings) -> FastAPI:
+    application = create_app(settings)
 
     async def test_session() -> AsyncIterator[AsyncSession]:
         async with sessions() as session:
@@ -118,6 +121,19 @@ def app(sessions: async_sessionmaker[AsyncSession]) -> FastAPI:
 
     application.dependency_overrides[get_session] = test_session
     return application
+
+
+@pytest.fixture
+def app(sessions: async_sessionmaker[AsyncSession]) -> FastAPI:
+    """The real application, wired to the per-test database, with an admin account."""
+    return wired_app(
+        sessions,
+        Settings(
+            _env_file=None,
+            admin_user="admin",
+            admin_password_hash=hash_password(ADMIN_PASSWORD),
+        ),
+    )
 
 
 @pytest.fixture
