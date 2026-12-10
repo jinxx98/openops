@@ -38,13 +38,6 @@ def distinct_timestamps(count: int) -> list[datetime]:
     return [base - timedelta(seconds=i + 1) for i in range(count)]
 
 
-@pytest.fixture
-async def key(sessions: async_sessionmaker[AsyncSession]) -> str:
-    async with sessions() as session:
-        _, api_key = await register_server(session, "api-01")
-    return api_key
-
-
 async def post(
     client: httpx.AsyncClient, key: str, samples: list[dict[str, Any]]
 ) -> httpx.Response:

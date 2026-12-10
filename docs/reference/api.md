@@ -37,8 +37,9 @@ checked before the body is read; a missing, malformed or unknown key returns
 `401` with `WWW-Authenticate: Bearer`.
 
 **Body:** `{"samples": [<sample>, …]}`, where each sample has exactly the fields
-produced by `openops-agent collect` (see the [agent reference](agent.md)).
-Unknown fields are rejected.
+produced by the agent (see the [agent reference](agent.md)). Unknown fields are
+rejected. `checks` is optional (up to 32 per sample, unique names), so samples
+from agents without service checks remain valid.
 
 **Rules**
 

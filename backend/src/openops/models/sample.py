@@ -89,3 +89,24 @@ class DiskSample(Base):
     mount: Mapped[str] = mapped_column(String(255), primary_key=True)
     used_bytes: Mapped[int] = mapped_column(BigInteger)
     total_bytes: Mapped[int] = mapped_column(BigInteger)
+
+
+class ServiceCheck(Base):
+    __tablename__ = "service_checks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["server_id", "ts"],
+            ["metric_samples.server_id", "metric_samples.ts"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("kind IN ('process', 'tcp', 'http', 'systemd')", name="check_kind_valid"),
+        finite_non_negative("latency_ms"),
+    )
+
+    server_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    ok: Mapped[bool]
+    latency_ms: Mapped[float | None] = mapped_column(Double)
+    detail: Mapped[str] = mapped_column(String(255))

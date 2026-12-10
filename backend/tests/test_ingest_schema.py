@@ -112,3 +112,30 @@ def test_nul_characters_rejected(patch: dict[str, Any]) -> None:
 def test_timestamps_before_1970_rejected(ts: str) -> None:
     with pytest.raises(ValidationError):
         SampleIn.model_validate({**documented_example(), "ts": ts})
+
+
+def test_checks_optional_for_older_agents() -> None:
+    data = documented_example()
+    del data["checks"]
+    assert SampleIn.model_validate(data).checks == []
+
+
+def test_documented_checks_are_parsed() -> None:
+    check = SampleIn.model_validate(documented_example()).checks[0]
+    assert (check.name, check.kind, check.ok) == ("api-health", "http", True)
+
+
+def test_duplicate_check_names_rejected() -> None:
+    check = {"name": "a", "kind": "tcp", "ok": True, "latency_ms": 1.0, "detail": "connected"}
+    with pytest.raises(ValidationError):
+        SampleIn.model_validate({**documented_example(), "checks": [check, check]})
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [{"kind": "ping"}, {"latency_ms": -1}, {"latency_ms": math.inf}, {"detail": "x\x00"}],
+)
+def test_invalid_check_rejected(patch: dict[str, Any]) -> None:
+    check = {"name": "a", "kind": "tcp", "ok": True, "latency_ms": 1.0, "detail": "ok", **patch}
+    with pytest.raises(ValidationError):
+        SampleIn.model_validate({**documented_example(), "checks": [check]})

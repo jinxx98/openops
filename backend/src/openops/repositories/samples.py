@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from openops.models import DiskSample, MetricSample
+from openops.models import DiskSample, MetricSample, ServiceCheck
 from openops.schemas.ingest import SampleIn
 
 # asyncpg accepts at most 32,767 bind parameters per statement.
@@ -36,7 +36,7 @@ class SampleRepository:
                 "ts": s.ts,
                 "received_at": received_at,
                 "collector_errors": s.errors,
-                **s.model_dump(exclude={"ts", "disks", "system", "errors"}),
+                **s.model_dump(exclude={"ts", "disks", "system", "errors", "checks"}),
             }
             for s in samples
         ]
@@ -63,10 +63,23 @@ class SampleRepository:
         for part in chunks(rows):
             await self._session.execute(insert(DiskSample).values(part))
 
+    async def insert_checks(
+        self, server_id: uuid.UUID, samples: Sequence[SampleIn], inserted: set[datetime]
+    ) -> None:
+        rows = [
+            {"server_id": server_id, "ts": s.ts, **check.model_dump()}
+            for s in samples
+            if s.ts in inserted
+            for check in s.checks
+        ]
+        for part in chunks(rows):
+            await self._session.execute(insert(ServiceCheck).values(part))
+
     async def insert_batch(
         self, server_id: uuid.UUID, samples: Sequence[SampleIn], received_at: datetime
     ) -> int:
-        """Insert new samples and their disks; return how many samples were new."""
+        """Insert new samples with their disks and checks; return how many were new."""
         inserted = await self.insert_samples(server_id, samples, received_at)
         await self.insert_disks(server_id, samples, inserted)
+        await self.insert_checks(server_id, samples, inserted)
         return len(inserted)
