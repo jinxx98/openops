@@ -7,8 +7,12 @@ from fastapi import FastAPI
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from openops.api.deps import authenticated_server
+from openops.core.config import Settings
 from openops.models import DiskSample, MetricSample, Server
 from openops.repositories.samples import SampleRepository
+from openops.schemas.ingest import IngestBatch, IngestResult
+from openops.services.ingest import ingest
 from openops.services.servers import register_server
 
 from ..test_ingest_schema import documented_example
@@ -198,3 +202,32 @@ async def test_auth_checked_before_body_validation(client: httpx.AsyncClient) ->
         URL, content=b"not json", headers={"Content-Type": "application/json"}
     )
     assert response.status_code == 401
+
+
+async def test_largest_allowed_batch_is_stored(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    """500 samples x 32 disks exceeds a single statement's parameter limit if sent at once."""
+    async with sessions() as session:
+        server, _ = await register_server(session, "big-01")
+    disks = [{"mount": f"/m{i:02}", "used_bytes": 1, "total_bytes": 2} for i in range(32)]
+    batch = IngestBatch.model_validate(
+        {"samples": [{**sample(recent(i + 1)), "disks": disks} for i in range(500)]}
+    )
+    async with sessions() as session:
+        loaded = await session.get(Server, server.id)
+        assert loaded is not None
+        result = await ingest(
+            session, loaded, batch, now=datetime.now(UTC), settings=Settings(_env_file=None)
+        )
+    assert result == IngestResult(accepted=500, duplicates=0)
+    assert await counts(sessions) == (500, 16_000)
+
+
+async def test_no_transaction_left_open_after_authentication(
+    sessions: async_sessionmaker[AsyncSession], key: str
+) -> None:
+    async with sessions() as session:
+        server = await authenticated_server(session, f"Bearer {key}")
+        assert server.name == "api-01"
+        assert not session.in_transaction()

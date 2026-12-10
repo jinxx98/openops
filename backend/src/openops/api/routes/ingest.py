@@ -7,21 +7,29 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
 from openops.api.deps import AgentServer, SessionDep
+from openops.api.errors import problem_responses
 from openops.core.config import get_settings
 from openops.schemas.ingest import IngestBatch, IngestResult
 from openops.services.ingest import ingest
 
 router = APIRouter(tags=["ingest"])
 
+# The body is parsed by hand (after authentication), so declare it for OpenAPI here.
+# Nested models are registered under components/schemas by openops.main.
 BODY_SCHEMA = {
     "requestBody": {
         "required": True,
-        "content": {"application/json": {"schema": IngestBatch.model_json_schema()}},
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IngestBatch"}}},
     }
 }
 
 
-@router.post("/ingest", response_model=IngestResult, openapi_extra=BODY_SCHEMA)
+@router.post(
+    "/ingest",
+    response_model=IngestResult,
+    openapi_extra=BODY_SCHEMA,
+    responses=problem_responses(401, 413, 422),
+)
 async def ingest_samples(
     request: Request, server: AgentServer, session: SessionDep
 ) -> IngestResult:

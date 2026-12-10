@@ -1,7 +1,8 @@
 # API reference
 
-Base path: `/api/v1`. In development the interactive OpenAPI documentation is
-served at `/docs` and the machine-readable schema at `/openapi.json`.
+Base path: `/api/v1`. When `OPENOPS_ENVIRONMENT=development` (the default) the
+interactive OpenAPI documentation is served at `/docs` and the machine-readable
+schema at `/openapi.json`; both are disabled in production.
 
 This page describes the endpoints that exist today.
 
@@ -45,8 +46,9 @@ Unknown fields are rejected.
 |---|---|
 | Body larger than 1 MiB (with or without `Content-Length`) | `413` |
 | Not JSON, missing or extra fields, wrong types | `422` |
-| `NaN` or `Infinity` in any number; negative bytes or uptimes; `cpu_pct` outside 0–100; `cpu_limit` ≤ 0; disk `used_bytes` > `total_bytes` | `422` |
-| Timestamps without a time zone | `422` |
+| `NaN` or `Infinity` in any number; negative bytes or uptimes; byte counts above 2⁶³−1; `cpu_pct` outside 0–100; `cpu_limit` ≤ 0; disk `used_bytes` > `total_bytes` | `422` |
+| The same `mount` twice in one sample; NUL characters in any text | `422` |
+| Timestamps without a time zone, or before 1970-01-01T00:00:00Z | `422` |
 | Empty batch or more than 500 samples | `422` |
 | Two samples with the same `ts` in one batch | `422`, nothing stored, the timestamps are listed in `detail` |
 | A sample more than 5 minutes in the future | `422`, nothing stored |

@@ -1,12 +1,24 @@
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from openops.models import DiskSample, MetricSample
 from openops.schemas.ingest import SampleIn
+
+# asyncpg accepts at most 32,767 bind parameters per statement.
+MAX_PARAMETERS = 30_000
+
+
+def chunks(rows: list[dict[str, Any]]) -> Iterator[list[dict[str, Any]]]:
+    if not rows:
+        return
+    size = max(1, MAX_PARAMETERS // len(rows[0]))
+    for start in range(0, len(rows), size):
+        yield rows[start : start + size]
 
 
 class SampleRepository:
@@ -28,13 +40,16 @@ class SampleRepository:
             }
             for s in samples
         ]
-        statement = (
-            insert(MetricSample)
-            .values(rows)
-            .on_conflict_do_nothing(index_elements=["server_id", "ts"])
-            .returning(MetricSample.ts)
-        )
-        return set((await self._session.scalars(statement)).all())
+        inserted: set[datetime] = set()
+        for part in chunks(rows):
+            statement = (
+                insert(MetricSample)
+                .values(part)
+                .on_conflict_do_nothing(index_elements=["server_id", "ts"])
+                .returning(MetricSample.ts)
+            )
+            inserted.update((await self._session.scalars(statement)).all())
+        return inserted
 
     async def insert_disks(
         self, server_id: uuid.UUID, samples: Sequence[SampleIn], inserted: set[datetime]
@@ -45,8 +60,8 @@ class SampleRepository:
             if s.ts in inserted
             for disk in s.disks
         ]
-        if rows:
-            await self._session.execute(insert(DiskSample).values(rows))
+        for part in chunks(rows):
+            await self._session.execute(insert(DiskSample).values(part))
 
     async def insert_batch(
         self, server_id: uuid.UUID, samples: Sequence[SampleIn], received_at: datetime

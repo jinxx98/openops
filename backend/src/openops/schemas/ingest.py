@@ -1,18 +1,40 @@
 """Ingest payload: mirrors the agent's sample JSON (docs/reference/agent.md)."""
 
+from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 Strict = ConfigDict(extra="forbid", allow_inf_nan=False)
-Bytes = Annotated[int, Field(ge=0)]
+BIGINT_MAX = 2**63 - 1
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+# Values must fit the database: bigint for byte counts, no NUL in text (PostgreSQL rejects it).
+Bytes = Annotated[int, Field(ge=0, le=BIGINT_MAX)]
 Seconds = Annotated[float, Field(ge=0)]
 LimitSource = Literal["cgroup", "host"]
 
 
+def _no_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("text must not contain NUL characters")
+    return value
+
+
+Text = Annotated[str, AfterValidator(_no_nul)]
+
+
 class DiskIn(BaseModel):
     model_config = Strict
-    mount: str = Field(min_length=1, max_length=255)
+    mount: Text = Field(min_length=1, max_length=255)
     used_bytes: Bytes
     total_bytes: Bytes
 
@@ -25,10 +47,10 @@ class DiskIn(BaseModel):
 
 class SystemIn(BaseModel):
     model_config = Strict
-    hostname: str = Field(max_length=255)
-    os_name: str = Field(max_length=255)
-    kernel: str = Field(max_length=255)
-    agent_version: str = Field(max_length=64)
+    hostname: Text = Field(max_length=255)
+    os_name: Text = Field(max_length=255)
+    kernel: Text = Field(max_length=255)
+    agent_version: Text = Field(max_length=64)
 
 
 class SampleIn(BaseModel):
@@ -48,7 +70,23 @@ class SampleIn(BaseModel):
     agent_uptime_s: Seconds
     disks: list[DiskIn] = Field(max_length=32)
     system: SystemIn
-    errors: dict[str, str]
+    errors: dict[Text, Text]
+
+    @field_validator("ts")
+    @classmethod
+    def after_epoch(cls, ts: datetime) -> datetime:
+        # Also guarantees the value converts to UTC (year 1 with a positive offset does not).
+        if ts.year < 1970 or ts.astimezone(UTC) < EPOCH:
+            raise ValueError("timestamp must not be before 1970-01-01T00:00:00Z")
+        return ts
+
+    @field_validator("disks")
+    @classmethod
+    def unique_mounts(cls, disks: list[DiskIn]) -> list[DiskIn]:
+        mounts = [d.mount for d in disks]
+        if len(mounts) != len(set(mounts)):
+            raise ValueError("each mount may appear only once per sample")
+        return disks
 
 
 class IngestBatch(BaseModel):

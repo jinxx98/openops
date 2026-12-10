@@ -81,3 +81,34 @@ def test_naive_timestamp_rejected() -> None:
 def test_empty_batch_rejected() -> None:
     with pytest.raises(ValidationError):
         IngestBatch.model_validate({"samples": []})
+
+
+def test_duplicate_mount_in_sample_rejected() -> None:
+    disk = {"mount": "/", "used_bytes": 1, "total_bytes": 2}
+    with pytest.raises(ValidationError):
+        SampleIn.model_validate({**documented_example(), "disks": [disk, disk]})
+
+
+def test_integer_above_bigint_rejected() -> None:
+    with pytest.raises(ValidationError):
+        SampleIn.model_validate({**documented_example(), "mem_used_bytes": 10**20})
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"system": {"hostname": "a\x00b", "os_name": "x", "kernel": "x", "agent_version": "x"}},
+        {"disks": [{"mount": "/\x00", "used_bytes": 1, "total_bytes": 2}]},
+        {"errors": {"cpu": "bad\x00value"}},
+        {"errors": {"cp\x00u": "bad"}},
+    ],
+)
+def test_nul_characters_rejected(patch: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        SampleIn.model_validate({**documented_example(), **patch})
+
+
+@pytest.mark.parametrize("ts", ["0001-01-01T00:00:00+01:00", "1969-12-31T23:59:59Z"])
+def test_timestamps_before_1970_rejected(ts: str) -> None:
+    with pytest.raises(ValidationError):
+        SampleIn.model_validate({**documented_example(), "ts": ts})

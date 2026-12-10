@@ -23,6 +23,9 @@ async def authenticated_server(
     if scheme.lower() != "bearer" or not key.strip():
         raise ProblemError(401, "A bearer API key is required.", headers=UNAUTHORIZED)
     server = await ServerRepository(session).get_by_key_hash(hash_api_key(key.strip()))
+    # End the read-only transaction now, so no pooled connection stays "idle in
+    # transaction" while the request body is uploaded.
+    await session.commit()
     if server is None:
         raise ProblemError(401, "The API key is not valid.", headers=UNAUTHORIZED)
     return server
