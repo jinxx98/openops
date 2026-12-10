@@ -7,14 +7,17 @@ from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import asyncpg
+import httpx2 as httpx
 import pytest
 from alembic.config import Config
+from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from alembic import command
-from openops.db import create_engine, session_factory
+from openops.db import create_engine, get_session, session_factory
+from openops.main import create_app
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 TABLES = "servers, metric_samples, disk_samples"
@@ -102,3 +105,23 @@ async def engine(test_database_url: str) -> AsyncIterator[AsyncEngine]:
 @pytest.fixture
 def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return session_factory(engine)
+
+
+@pytest.fixture
+def app(sessions: async_sessionmaker[AsyncSession]) -> FastAPI:
+    """The real application, wired to the per-test database."""
+    application = create_app()
+
+    async def test_session() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    application.dependency_overrides[get_session] = test_session
+    return application
+
+
+@pytest.fixture
+async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+        yield http
