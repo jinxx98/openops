@@ -6,8 +6,9 @@ sends them over authenticated HTTP to a FastAPI backend. The backend stores the
 history in PostgreSQL, evaluates alert rules, and serves a React dashboard for
 operators.
 
-> **Status:** early development. The agent can collect a sample from the command
-> line; the backend and dashboard are not usable yet.
+> **Status:** early development. The agent collects samples from the command
+> line and the backend stores authenticated sample batches; the agent does not
+> send data yet and the dashboard is not usable yet.
 
 ## Repository layout
 
@@ -29,7 +30,17 @@ Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 22.22.2+ (
 make check   # lint, type checks, tests and frontend build for every package
 ```
 
-Run the API locally with `make -C backend run` (health check at
+The backend needs PostgreSQL. Docker Compose starts a local instance on port 5433:
+
+```sh
+make -C backend db-up                                # start PostgreSQL 17
+(cd backend && uv run alembic upgrade head)          # create the tables
+OPENOPS_TEST_DATABASE_URL=postgresql+asyncpg://openops:openops@localhost:5433/postgres \
+  make -C backend test                               # unit + integration tests
+```
+
+Without `OPENOPS_TEST_DATABASE_URL` the integration tests are skipped. Run the
+API locally with `make -C backend run` (health check at
 `http://127.0.0.1:8000/api/v1/health`) and the dashboard with
 `npm --prefix frontend run dev`.
 
@@ -38,6 +49,8 @@ Run the API locally with `make -C backend run` (health check at
 - [Architecture overview](docs/architecture.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Agent reference](docs/reference/agent.md)
+- [API reference](docs/reference/api.md)
+- [Register a server](docs/how-to/register-a-server.md)
 
 ## Licence
 

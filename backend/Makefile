@@ -1,4 +1,4 @@
-.PHONY: lint typecheck test run
+.PHONY: lint typecheck test test-integration run db-up db-down
 
 lint:
 	uv run ruff check .
@@ -10,5 +10,14 @@ typecheck:
 test:
 	uv run pytest -q
 
+test-integration:
+	uv run pytest -q -m integration
+
 run:
 	uv run uvicorn openops.main:app --reload
+
+db-up:
+	docker compose -f ../deploy/compose.yaml up -d --wait db
+
+db-down:
+	docker compose -f ../deploy/compose.yaml down

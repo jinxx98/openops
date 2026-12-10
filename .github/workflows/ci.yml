@@ -31,6 +31,23 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: openops
+          POSTGRES_PASSWORD: openops
+          POSTGRES_DB: openops
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openops"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Maintenance database: the tests create and drop their own throw-away databases.
+      OPENOPS_TEST_DATABASE_URL: postgresql+asyncpg://openops:openops@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2

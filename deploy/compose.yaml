@@ -1,0 +1,22 @@
+# Local development services. Credentials are development-only placeholders.
+name: openops
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: openops
+      POSTGRES_PASSWORD: openops
+      POSTGRES_DB: openops
+    ports:
+      - "5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openops -d openops"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

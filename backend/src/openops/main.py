@@ -1,17 +1,57 @@
 """Application factory for the OpenOps API."""
 
 from importlib.metadata import version
+from typing import Any
 
 from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
 
-from openops.api.routes import health
+from openops.api.errors import Problem, install_problem_handlers
+from openops.api.middleware import BodySizeLimitMiddleware
+from openops.api.routes import health, ingest
+from openops.core.config import Settings, get_settings
+from openops.schemas.ingest import IngestBatch
 
 API_PREFIX = "/api/v1"
+REF_TEMPLATE = "#/components/schemas/{model}"
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="OpenOps API", version=version("openops-backend"))
+def _install_openapi(app: FastAPI) -> None:
+    """Add models referenced by hand-written schema entries to components/schemas."""
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            document = get_openapi(title=app.title, version=app.version, routes=app.routes)
+            schemas = document.setdefault("components", {}).setdefault("schemas", {})
+            for model in (IngestBatch, Problem):
+                schema = model.model_json_schema(ref_template=REF_TEMPLATE)
+                schemas.update(schema.pop("$defs", {}))
+                schemas[model.__name__] = schema
+            app.openapi_schema = document
+        return app.openapi_schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    production = settings.environment == "production"
+    app = FastAPI(
+        title="OpenOps API",
+        version=version("openops-backend"),
+        docs_url=None if production else "/docs",
+        redoc_url=None,
+        openapi_url=None if production else "/openapi.json",
+    )
+    install_problem_handlers(app)
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=settings.max_ingest_bytes,
+        paths={f"{API_PREFIX}/ingest"},
+    )
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(ingest.router, prefix=API_PREFIX)
+    _install_openapi(app)
     return app
 
 

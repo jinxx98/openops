@@ -5,7 +5,17 @@ description = "OpenOps backend: metric ingestion, storage, alerting and REST API
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-dependencies = ["fastapi", "uvicorn[standard]"]
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "uvicorn[standard]",
+]
+
+[project.scripts]
+openops-admin = "openops.admin:main"
 
 [dependency-groups]
 dev = [
@@ -31,6 +41,13 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
 strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# asyncpg ships no type information; it is only used directly by the test fixtures.
+module = ["asyncpg"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["integration: needs a PostgreSQL server (OPENOPS_TEST_DATABASE_URL)"]
