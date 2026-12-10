@@ -89,3 +89,12 @@ def test_collector_records_errors_and_continues(tmp_path: Path) -> None:
     assert set(sample.errors) == {"network", "disk:/does-not-exist"}
     assert [d.mount for d in sample.disks] == [str(tmp_path)]
     assert sample.mem_used_bytes == 768_000
+
+
+def test_missing_init_stat_reports_error(tmp_path: Path) -> None:
+    collector = make_collector(tmp_path, UNLIMITED, ())
+    (tmp_path / "proc/1/stat").unlink()
+    sample = collector.collect()
+    assert sample.init_uptime_s is None
+    assert set(sample.errors) == {"init_uptime"}
+    assert sample.host_uptime_s == 500.0
