@@ -1,8 +1,7 @@
 # Agent reference
 
-The OpenOps agent reads system metrics on a Linux server. This page describes
-what exists today: one-off collection from the command line. Sending data to the
-backend is not implemented yet.
+The OpenOps agent reads system metrics and service health on a Linux server and
+sends them to the OpenOps backend.
 
 ## Requirements
 
@@ -25,6 +24,64 @@ openops-agent collect --once [--mount PATH]... [--interval SECONDS]
 
 Exit codes: `0` success, `2` not running on Linux (`/proc` not found).
 
+## `openops-agent run`
+
+```sh
+openops-agent run [--config PATH]
+```
+
+Collects a sample every `interval_s`, runs the configured service checks, and
+sends samples to the backend until it receives `SIGTERM` or `SIGINT`. Logs go to
+standard error. Without `--config`, `/etc/openops/agent.toml` is used if it
+exists; environment variables override the file.
+
+Exit codes: `0` stopped by a signal, `2` not running on Linux, `78` configuration
+error (the message names the field).
+
+### Configuration
+
+See [`agent/examples/agent.toml`](../../agent/examples/agent.toml).
+
+| Key (`[agent]`) | Environment | Default | Meaning |
+|---|---|---|---|
+| `backend_url` | `OPENOPS_BACKEND_URL` | required | Base URL of the backend. Must be `https://` unless the host is loopback or `allow_insecure_http` is set. |
+| `api_key` / `api_key_file` | `OPENOPS_API_KEY` / `OPENOPS_API_KEY_FILE` | required | The server's key. Prefer a file readable only by the agent. |
+| `interval_s` | `OPENOPS_INTERVAL_S` | `15` | Seconds between samples (minimum 1). |
+| `mounts` | `OPENOPS_MOUNTS` (comma-separated) | `["/"]` | Mount points to report. |
+| `buffer_size` | | `240` | Samples kept while the backend is unreachable (one hour at 15 s). |
+| `batch_size` | | `100` | Samples per request (1–500). |
+| `read_timeout_s` | | `10` | Timeout of each request. |
+| `ca_bundle` | | system CAs | CA file for a backend certificate issued by a private CA. |
+| `allow_insecure_http` | | `false` | Allow `http://` to a non-loopback host. The API key then travels in clear text: use only on a trusted private network, such as the demo's Docker network. |
+
+Each `[[checks]]` entry has `name` (unique), `kind`, `target`, and optionally
+`timeout_s` (default `2`) and `expect_status` (default `200`, `http` only):
+
+| `kind` | `target` | Passes when |
+|---|---|---|
+| `process` | process name, e.g. `nginx` | a process with that name exists |
+| `tcp` | `host:port` | a TCP connection succeeds within the timeout |
+| `http` | URL | the response status equals `expect_status` (a 503 is a failed check, not an error) |
+| `systemd` | unit name | `systemctl is-active` reports `active` (fails with `systemd not available` elsewhere) |
+
+### Delivery
+
+- Any `2xx` response means the batch is stored; the agent continues with the
+  next batch.
+- `413` (batch too large): the batch is halved and retried; a single sample that
+  is still too large is dropped and logged.
+- `422` (the backend will never accept the batch): the batch is dropped and the
+  reason logged, so it cannot block newer samples.
+- `401`/`403`, `429`, `5xx`, network errors and timeouts: samples are kept and
+  the agent retries after 5 s, doubling up to 5 minutes, with ±20 % jitter.
+- A sample whose time is not later than the previous one (the system clock
+  stepped back) is skipped and logged, because the backend rejects repeated
+  timestamps.
+
+**The buffer is in memory.** It survives a backend outage, but samples still in
+it are lost if the agent restarts. When it is full, the oldest samples are
+dropped first.
+
 ## Resource scope
 
 At start-up the agent reads `/proc/self/cgroup`. If its **own** cgroup v2
@@ -34,8 +91,10 @@ sample's `scope` is `cgroup` and CPU and memory describe that cgroup. Otherwise
 limits; there is no Docker-specific logic. If the cgroup files cannot be read, the
 agent falls back to host scope and says so in `errors["scope"]`.
 
-Limits set only on a *parent* cgroup (for example a systemd slice around the
-agent's unit) are not detected yet. See
+Scope and limits are detected when the agent starts: after changing a running
+container's limits (for example with `docker update`), restart the agent. Limits
+set only on a *parent* cgroup (for example a systemd slice around the agent's
+unit) are not detected yet. See
 [ADR-0003](../adr/0003-cgroup-aware-metric-collection.md).
 
 ## Output fields
