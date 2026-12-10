@@ -75,3 +75,29 @@ def test_process_check_on_fixture_proc(tmp_path: Path) -> None:
 def test_systemd_unavailable(tmp_path: Path) -> None:
     result = run_check(CheckConfig("ssh", "systemd", "ssh.service"), run_root=tmp_path)
     assert not result.ok and result.detail == "systemd not available"
+
+
+def test_process_check_ignores_zombies(tmp_path: Path) -> None:
+    write_tree(
+        tmp_path,
+        {
+            "8/comm": "demo-api\n",
+            "8/cmdline": "",
+            "8/stat": "8 (demo-api) Z 7 8 8 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0\n",
+        },
+    )
+    result = run_check(CheckConfig("api", "process", "demo-api"), proc_root=tmp_path)
+    assert not result.ok
+    assert result.detail == "no process named demo-api"
+
+
+def test_process_check_accepts_running_process_with_stat(tmp_path: Path) -> None:
+    write_tree(
+        tmp_path,
+        {
+            "9/comm": "demo-api\n",
+            "9/cmdline": "demo-api\0/opt/api/app.py\0",
+            "9/stat": "9 (demo-api) S 1 9 9 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0\n",
+        },
+    )
+    assert run_check(CheckConfig("api", "process", "demo-api"), proc_root=tmp_path).ok

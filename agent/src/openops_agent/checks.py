@@ -35,8 +35,12 @@ def _process(check: CheckConfig, proc_root: Path) -> CheckResult:
         try:
             comm = (entry / "comm").read_text().strip()
             argv0 = (entry / "cmdline").read_bytes().split(b"\0", 1)[0].decode(errors="replace")
-        except OSError:
+            stat = entry / "stat"
+            state = stat.read_text().rsplit(")", 1)[1].split()[0] if stat.exists() else "R"
+        except (OSError, IndexError):
             continue  # the process exited while we were looking
+        if state in ("Z", "X"):
+            continue  # a zombie or dead process is not a running service
         names = {comm, Path(argv0.split(":", 1)[0].split(" ", 1)[0]).name}
         if check.target in names:
             return CheckResult(check.name, check.kind, True, None, f"pid {entry.name}")
