@@ -53,5 +53,8 @@ class Sample:
         data = asdict(self)
         data["ts"] = self.ts.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         data["cpu_pct"] = None if self.cpu_pct is None else round(self.cpu_pct, 1)
+        for key in ("host_uptime_s", "init_uptime_s", "agent_uptime_s"):
+            value = data[key]
+            data[key] = None if value is None else round(value, 2)
         data["disks"] = [asdict(d) for d in self.disks]
         return data

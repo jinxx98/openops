@@ -48,3 +48,14 @@ def test_missing_cpu_stays_null() -> None:
 def test_naive_timestamp_rejected() -> None:
     with pytest.raises(ValueError, match="timezone"):
         make_sample(ts=datetime(2026, 12, 10, 14, 40, 12))
+
+
+def test_uptimes_rounded_to_two_decimals() -> None:
+    data = make_sample(
+        host_uptime_s=90.38000001, init_uptime_s=12.170000000000002, agent_uptime_s=3.0105
+    ).to_dict()
+    assert (data["host_uptime_s"], data["init_uptime_s"], data["agent_uptime_s"]) == (
+        90.38,
+        12.17,
+        3.01,
+    )
