@@ -44,7 +44,10 @@ def run(
         except Exception:
             log.exception("collection failed; will try again next interval")
         else:
-            if last_ts is not None and sample.ts <= last_ts:
+            # Compare at the precision sent on the wire (whole seconds): two samples within
+            # the same second would be rejected by the backend as duplicates.
+            sent_ts = sample.ts.replace(microsecond=0)
+            if last_ts is not None and sent_ts <= last_ts:
                 # The backend rejects a batch with repeated timestamps, so a clock that
                 # stepped back must not produce one.
                 log.warning(
@@ -54,9 +57,12 @@ def run(
                 )
             else:
                 buffer.add(sample.to_dict())
-                last_ts = sample.ts
+                last_ts = sent_ts
         if sender.ready():
-            sender.flush(buffer)
+            try:
+                sender.flush(buffer, stop)
+            except Exception:
+                log.exception("delivery failed unexpectedly; samples kept for the next attempt")
         wait(max(0.0, config.interval_s - (clock() - started)))
     log.info("agent stopped; %d samples were still buffered", len(buffer))
     return 0

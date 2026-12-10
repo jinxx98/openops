@@ -1,6 +1,7 @@
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -139,3 +140,51 @@ def test_sigterm_stops_loop(tmp_path: Path) -> None:
     process.send_signal(signal.SIGTERM)
     assert process.wait(timeout=5) == 0
     assert process.stderr is not None and "Traceback" not in process.stderr.read()
+
+
+def test_sub_second_samples_in_same_second_are_not_both_sent(tmp_path: Path) -> None:
+    base = T0.replace(microsecond=50_000)
+    times = [base, base.replace(microsecond=980_000), base + timedelta(seconds=1)]
+    recorder = Recorder(statuses=[200])
+    run_with(tmp_path, recorder, collector(tmp_path, times), loops=3)
+    sent = delivered_ts(recorder)
+    assert sent == ["2026-12-10T14:00:00Z", "2026-12-10T14:00:01Z"]
+
+
+def test_unexpected_delivery_error_does_not_stop_loop(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Exploding(Sender):
+        calls = 0
+
+        def flush(self, *args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+            Exploding.calls += 1
+            raise RuntimeError("unexpected")
+
+    config = AgentConfig(backend_url="http://127.0.0.1:9", api_key=KEY, interval_s=0.01)
+    stop = threading.Event()
+    source = collector(tmp_path, [T0 + timedelta(seconds=i) for i in range(5)])
+    assert run(config, source, Exploding(config), stop, sleep=stop_after(stop, 3)) == 0
+    assert Exploding.calls == 3
+    assert "delivery failed unexpectedly" in caplog.text
+
+
+def test_stop_during_hanging_send_exits_within_timeout(tmp_path: Path) -> None:
+    hang = socket.socket()
+    hang.bind(("127.0.0.1", 0))
+    hang.listen()  # accepts connections but never answers
+    port = hang.getsockname()[1]
+    config = AgentConfig(
+        backend_url=f"http://127.0.0.1:{port}", api_key=KEY, interval_s=30, read_timeout_s=0.5
+    )
+    stop = threading.Event()
+    source = collector(tmp_path, [T0 + timedelta(seconds=i) for i in range(5)])
+    thread = threading.Thread(target=run, args=(config, source, Sender(config), stop))
+    thread.start()
+    time.sleep(0.2)  # the first send is now waiting for a response
+    started = time.monotonic()
+    stop.set()
+    thread.join(timeout=3)
+    hang.close()
+    assert not thread.is_alive()
+    assert time.monotonic() - started < 1.5

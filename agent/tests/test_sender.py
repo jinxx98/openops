@@ -169,3 +169,53 @@ def test_key_never_logged(caplog: pytest.LogCaptureFixture) -> None:
             clock.now = sender.next_attempt
     assert KEY not in caplog.text
     assert "Bearer" not in caplog.text
+
+
+def garbage_server(reply: bytes) -> tuple[socket.socket, int]:
+    """A raw TCP server that answers any request with bytes that are not HTTP."""
+    import threading
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+
+    def serve() -> None:
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            with conn:
+                conn.recv(65536)
+                conn.sendall(reply)
+
+    threading.Thread(target=serve, daemon=True).start()
+    return server, server.getsockname()[1]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [b"HELLO\r\n\r\n", b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npartial"],
+    ids=["bad-status-line", "incomplete-body"],
+)
+def test_malformed_response_is_retryable(reply: bytes) -> None:
+    server, port = garbage_server(reply)
+    buffer = filled(3)
+    try:
+        result = make_sender(f"http://127.0.0.1:{port}").flush(buffer)
+    finally:
+        server.close()
+    assert result.status == "retry"
+    assert len(buffer) == 3
+
+
+def test_flush_stops_between_batches_when_asked() -> None:
+    import threading
+
+    recorder = Recorder(statuses=[200])
+    buffer = filled(250)
+    stop = threading.Event()
+    stop.set()
+    with http_server(recorder) as url:
+        result = make_sender(url).flush(buffer, stop)
+    assert result.sent == 0 and len(recorder.requests) == 0 and len(buffer) == 250

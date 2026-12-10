@@ -5,4 +5,5 @@ RUN ln -s /usr/bin/python3 /usr/local/bin/demo-api
 COPY api/app.py /opt/api/app.py
 COPY api/agent.toml /etc/openops/agent.toml
 COPY api/entrypoint.sh /usr/local/bin/entrypoint.sh
-ENTRYPOINT ["tini", "--", "/usr/local/bin/entrypoint.sh"]
+# -g: forward stop signals to the whole process group, so the service shuts down cleanly too.
+ENTRYPOINT ["tini", "-g", "--", "/usr/local/bin/entrypoint.sh"]

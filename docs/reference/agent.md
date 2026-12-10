@@ -36,7 +36,9 @@ standard error. Without `--config`, `/etc/openops/agent.toml` is used if it
 exists; environment variables override the file.
 
 Exit codes: `0` stopped by a signal, `2` not running on Linux, `78` configuration
-error (the message names the field).
+error (the message names the field). Values the backend would reject (for
+example a check name over 64 characters) are configuration errors, so a bad
+configuration cannot silently turn every batch into a rejected one.
 
 ### Configuration
 
@@ -45,16 +47,16 @@ See [`agent/examples/agent.toml`](../../agent/examples/agent.toml).
 | Key (`[agent]`) | Environment | Default | Meaning |
 |---|---|---|---|
 | `backend_url` | `OPENOPS_BACKEND_URL` | required | Base URL of the backend. Must be `https://` unless the host is loopback or `allow_insecure_http` is set. |
-| `api_key` / `api_key_file` | `OPENOPS_API_KEY` / `OPENOPS_API_KEY_FILE` | required | The server's key. Prefer a file readable only by the agent. |
+| `api_key` / `api_key_file` | `OPENOPS_API_KEY` / `OPENOPS_API_KEY_FILE` | required | The server's key. Prefer a file readable only by the agent. Precedence, highest first: `OPENOPS_API_KEY`, `OPENOPS_API_KEY_FILE`, `api_key_file`, `api_key`. |
 | `interval_s` | `OPENOPS_INTERVAL_S` | `15` | Seconds between samples (minimum 1). |
-| `mounts` | `OPENOPS_MOUNTS` (comma-separated) | `["/"]` | Mount points to report. |
+| `mounts` | `OPENOPS_MOUNTS` (comma-separated) | `["/"]` | Mount points to report (at most 32). |
 | `buffer_size` | | `240` | Samples kept while the backend is unreachable (one hour at 15 s). |
 | `batch_size` | | `100` | Samples per request (1–500). |
-| `read_timeout_s` | | `10` | Timeout of each request. |
+| `read_timeout_s` | | `5` | Timeout of each network operation of a request (connect, send, each read), so a request to an unresponsive backend gives up after about this long. Must be positive. |
 | `ca_bundle` | | system CAs | CA file for a backend certificate issued by a private CA. |
-| `allow_insecure_http` | | `false` | Allow `http://` to a non-loopback host. The API key then travels in clear text: use only on a trusted private network, such as the demo's Docker network. |
+| `allow_insecure_http` | | `false` (boolean) | Allow `http://` to a non-loopback host. The API key then travels in clear text: use only on a trusted private network, such as the demo's Docker network. |
 
-Each `[[checks]]` entry has `name` (unique), `kind`, `target`, and optionally
+At most 32 `[[checks]]` entries; each has `name` (unique, up to 64 characters), `kind`, `target`, and optionally
 `timeout_s` (default `2`) and `expect_status` (default `200`, `http` only):
 
 | `kind` | `target` | Passes when |
@@ -72,8 +74,12 @@ Each `[[checks]]` entry has `name` (unique), `kind`, `target`, and optionally
   is still too large is dropped and logged.
 - `422` (the backend will never accept the batch): the batch is dropped and the
   reason logged, so it cannot block newer samples.
-- `401`/`403`, `429`, `5xx`, network errors and timeouts: samples are kept and
-  the agent retries after 5 s, doubling up to 5 minutes, with ±20 % jitter.
+- `401`/`403`, `429`, `5xx`, malformed responses, network errors and timeouts:
+  samples are kept. The agent waits at least 5 s before the next attempt,
+  doubling up to 5 minutes with ±20 % jitter; attempts are made at collection
+  time, so with `interval_s = 15` the first retry happens about 15 s later.
+- On `SIGTERM` the agent stops between batches; a request already in flight
+  ends within `read_timeout_s`.
 - A sample whose time is not later than the previous one (the system clock
   stepped back) is skipped and logged, because the backend rejects repeated
   timestamps.

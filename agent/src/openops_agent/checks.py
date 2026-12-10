@@ -5,6 +5,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
 
 from openops_agent.config import CheckConfig
@@ -89,7 +90,17 @@ def _systemd(check: CheckConfig, run_root: Path) -> CheckResult:
     return CheckResult(check.name, check.kind, state == "active", _elapsed_ms(started), state)
 
 
+MAX_DETAIL = 255  # the backend stores at most 255 characters
+
+
 def run_check(check: CheckConfig, proc_root: Path = PROC, run_root: Path = RUN) -> CheckResult:
+    result = _run(check, proc_root, run_root)
+    if len(result.detail) > MAX_DETAIL:
+        result = replace(result, detail=result.detail[: MAX_DETAIL - 1] + "…")
+    return result
+
+
+def _run(check: CheckConfig, proc_root: Path, run_root: Path) -> CheckResult:
     try:
         if check.kind == "process":
             return _process(check, proc_root)

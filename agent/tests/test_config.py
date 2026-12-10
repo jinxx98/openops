@@ -122,3 +122,45 @@ def test_remote_http_allowed_with_explicit_flag(tmp_path: Path) -> None:
 
 def test_https_always_allowed(tmp_path: Path) -> None:
     assert remote_http(tmp_path, "https://10.0.0.5").backend_url == "https://10.0.0.5"
+
+
+def test_env_key_overrides_key_file_from_toml(tmp_path: Path) -> None:
+    old = tmp_path / "old-key"
+    old.write_text("oo_old\n")
+    path = write(
+        tmp_path, f'[agent]\nbackend_url = "https://x.example.com"\napi_key_file = "{old}"\n'
+    )
+    assert load_config(path, {"OPENOPS_API_KEY": KEY}).api_key == KEY
+
+
+def test_insecure_flag_must_be_boolean(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="allow_insecure_http"):
+        remote_http(tmp_path, "http://backend:8000", 'allow_insecure_http = "false"\n')
+
+
+AGENT = f'[agent]\nbackend_url = "https://x.example.com"\napi_key = "{KEY}"\n'
+
+
+@pytest.mark.parametrize(
+    ("extra", "field"),
+    [
+        ("read_timeout_s = 0\n", "read_timeout_s"),
+        ('read_timeout_s = "soon"\n', "read_timeout_s"),
+        ('mounts = "/"\n', "mounts"),
+        ("mounts = [" + ", ".join(f'"/m{i}"' for i in range(33)) + "]\n", "mounts"),
+        ('[checks]\nname = "a"\n', "checks"),
+        ('[[checks]]\nname = "' + "n" * 65 + '"\nkind = "tcp"\ntarget = "h:1"\n', "name"),
+        ('[[checks]]\nname = "a"\nkind = "tcp"\ntarget = "h:1"\ntimeout_s = "x"\n', "timeout_s"),
+        (
+            "".join(
+                f'[[checks]]\nname = "c{i}"\nkind = "tcp"\ntarget = "h:1"\n' for i in range(33)
+            ),
+            "32 checks",
+        ),
+    ],
+)
+def test_values_the_backend_would_reject_are_config_errors(
+    tmp_path: Path, extra: str, field: str
+) -> None:
+    with pytest.raises(ConfigError, match=field):
+        load_config(write(tmp_path, AGENT + extra), {})

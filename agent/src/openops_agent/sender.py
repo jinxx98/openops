@@ -9,10 +9,12 @@ Response handling:
 The API key is never written to logs.
 """
 
+import http.client
 import json
 import logging
 import random
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -103,16 +105,19 @@ class Sender:
         self._key_rejected = False
         self.next_attempt = 0.0
 
-    def flush(self, buffer: SampleBuffer) -> FlushResult:
+    def flush(self, buffer: SampleBuffer, stop: threading.Event | None = None) -> FlushResult:
+        """Send buffered samples. Stops between batches as soon as `stop` is set; a request
+        already in flight is bounded by `read_timeout_s`."""
         if not len(buffer):
             return FlushResult(0, 0, "idle")
         sent = rejected = 0
         size = self._config.batch_size
-        while len(buffer):
+        while len(buffer) and not (stop is not None and stop.is_set()):
             batch = buffer.peek(size)
             try:
                 status, body = self._open(self._request(batch), self._config.read_timeout_s)
-            except (urllib.error.URLError, OSError, ValueError) as exc:
+            # http.client errors (bad status line, truncated body) are not OSError subclasses.
+            except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
                 reason = getattr(exc, "reason", exc)
                 self._back_off(f"network error: {type(reason).__name__}: {reason}")
                 return FlushResult(sent, rejected, "retry")

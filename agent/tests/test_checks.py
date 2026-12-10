@@ -101,3 +101,8 @@ def test_process_check_accepts_running_process_with_stat(tmp_path: Path) -> None
         },
     )
     assert run_check(CheckConfig("api", "process", "demo-api"), proc_root=tmp_path).ok
+
+
+def test_long_detail_is_truncated(tmp_path: Path) -> None:
+    result = run_check(CheckConfig("p", "process", "x" * 400), proc_root=tmp_path)
+    assert not result.ok and len(result.detail) <= 255
