@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from openops.api.errors import Problem, install_problem_handlers
+from openops.api.errors import Problem, install_problem_handlers, problem_responses
 from openops.api.middleware import BodySizeLimitMiddleware
 from openops.api.ratelimit import LoginRateLimiter
 from openops.api.routes import auth, health, ingest, servers
@@ -15,6 +15,7 @@ from openops.core.config import Settings, get_settings
 from openops.schemas.ingest import IngestBatch
 
 API_PREFIX = "/api/v1"
+LOGIN_MAX_BYTES = 16 * 1024  # a username and password, with room to spare
 REF_TEMPLATE = "#/components/schemas/{model}"
 
 
@@ -29,6 +30,15 @@ def _install_openapi(app: FastAPI) -> None:
                 schema = model.model_json_schema(ref_template=REF_TEMPLATE)
                 schemas.update(schema.pop("$defs", {}))
                 schemas[model.__name__] = schema
+            # Validation errors are rendered as problem details (see api/errors.py), not
+            # FastAPI's default body: document them that way on every operation.
+            problem_422 = problem_responses(422)[422]
+            for operations in document.get("paths", {}).values():
+                for operation in operations.values():
+                    if "422" in operation.get("responses", {}):
+                        operation["responses"]["422"] = problem_422
+            schemas.pop("HTTPValidationError", None)
+            schemas.pop("ValidationError", None)
             app.openapi_schema = document
         return app.openapi_schema
 
@@ -51,8 +61,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # No CORS middleware on purpose: the dashboard is served from the same origin.
     app.add_middleware(
         BodySizeLimitMiddleware,
-        max_bytes=settings.max_ingest_bytes,
-        paths={f"{API_PREFIX}/ingest"},
+        limits={
+            f"{API_PREFIX}/ingest": settings.max_ingest_bytes,
+            f"{API_PREFIX}/auth/login": LOGIN_MAX_BYTES,
+        },
     )
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(ingest.router, prefix=API_PREFIX)

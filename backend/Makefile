@@ -17,7 +17,7 @@ benchmark:
 	uv run pytest -q -s -m benchmark
 
 run:
-	uv run uvicorn openops.main:app --reload
+	uv run openops-serve --reload
 
 db-up:
 	docker compose -f ../deploy/compose.yaml up -d --wait db

@@ -16,7 +16,7 @@ problem details with media type `application/problem+json`:
   "type": "about:blank",
   "title": "Unprocessable Content",
   "status": 422,
-  "detail": "The request body is not valid.",
+  "detail": "The request is not valid.",
   "errors": [{ "loc": ["samples", 0, "cpu_pct"], "msg": "…", "type": "less_than_equal" }]
 }
 ```
@@ -54,7 +54,17 @@ from `OPENOPS_ALLOWED_ORIGINS`; logout (and future changes made with a session)
 must also send `X-OpenOps-CSRF: 1`.
 
 **Client address:** `X-Forwarded-For` is used only when the request comes from an
-address in `OPENOPS_TRUSTED_PROXIES`; otherwise the connection address counts.
+address in `OPENOPS_TRUSTED_PROXIES`; otherwise the connection address counts. The
+server (`openops-serve`) never trusts forwarded headers by itself, not even from
+localhost.
+
+**Limits of the sign-in throttle:** failed attempts are counted in the memory of
+the backend process. They are reset when it restarts, and several backend
+replicas would each keep their own count. The login request body is limited to
+16 KiB.
+
+**Changing the password:** sessions created before `OPENOPS_ADMIN_PASSWORD_HASH`
+changes stay valid until they expire (at most 12 hours).
 
 ## Servers (session required)
 
@@ -75,7 +85,8 @@ Network rates are computed between consecutive samples, using the real time
 between them, and then averaged per step; a counter that went backwards (agent
 or container restart) produces no rate rather than a negative one.
 
-The schema at `/openapi.json` is the contract: `frontend/openapi.json` and the
+The OpenAPI schema is the contract (served at `/openapi.json` in development,
+disabled in production): `frontend/openapi.json` and the
 TypeScript types in `frontend/src/api/schema.d.ts` are generated from it with
 `make api-types`, and CI fails if they are out of date.
 

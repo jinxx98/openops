@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 openops-admin = "openops.admin:main"
+openops-serve = "openops.server:main"
 
 [dependency-groups]
 dev = [

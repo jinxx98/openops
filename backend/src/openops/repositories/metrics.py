@@ -7,44 +7,42 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-# Latest sample per server with network rates from its predecessor and root disk usage.
+# Latest sample per server and its predecessor, each found with a backward index scan on
+# the primary key (server_id, ts): the cost does not grow with the stored history.
 LATEST = text("""
-WITH ranked AS (
-    SELECT m.*,
-           lag(m.ts) OVER w AS prev_ts,
-           lag(m.net_rx_bytes) OVER w AS prev_rx,
-           lag(m.net_tx_bytes) OVER w AS prev_tx,
-           row_number() OVER (PARTITION BY m.server_id ORDER BY m.ts DESC) AS rn
-    FROM metric_samples m
-    WHERE m.server_id = ANY(:ids)
-      AND m.ts >= (SELECT max(ts) FROM metric_samples x WHERE x.server_id = m.server_id)
-                  - interval '1 hour'
-    WINDOW w AS (PARTITION BY m.server_id ORDER BY m.ts)
-)
-SELECT r.server_id, r.ts, r.scope, r.cpu_pct, r.cpu_limit, r.mem_used_bytes, r.mem_limit_bytes,
-       r.mem_limit_source, r.host_uptime_s, r.init_uptime_s,
-       CASE WHEN r.ts > r.prev_ts AND r.net_rx_bytes >= r.prev_rx
-            THEN (r.net_rx_bytes - r.prev_rx) / extract(epoch FROM r.ts - r.prev_ts) END AS rx_rate,
-       CASE WHEN r.ts > r.prev_ts AND r.net_tx_bytes >= r.prev_tx
-            THEN (r.net_tx_bytes - r.prev_tx) / extract(epoch FROM r.ts - r.prev_ts) END AS tx_rate,
+SELECT s.id AS server_id, cur.ts, cur.scope, cur.cpu_pct, cur.cpu_limit, cur.mem_used_bytes,
+       cur.mem_limit_bytes, cur.mem_limit_source, cur.host_uptime_s, cur.init_uptime_s,
+       CASE WHEN cur.ts > prev.ts AND cur.net_rx_bytes >= prev.net_rx_bytes
+            THEN (cur.net_rx_bytes - prev.net_rx_bytes) / extract(epoch FROM cur.ts - prev.ts)
+       END AS rx_rate,
+       CASE WHEN cur.ts > prev.ts AND cur.net_tx_bytes >= prev.net_tx_bytes
+            THEN (cur.net_tx_bytes - prev.net_tx_bytes) / extract(epoch FROM cur.ts - prev.ts)
+       END AS tx_rate,
        (SELECT 100.0 * d.used_bytes / nullif(d.total_bytes, 0) FROM disk_samples d
-         WHERE d.server_id = r.server_id AND d.ts = r.ts AND d.mount = '/') AS disk_root_pct
-FROM ranked r WHERE r.rn = 1
+         WHERE d.server_id = s.id AND d.ts = cur.ts AND d.mount = '/') AS disk_root_pct
+FROM unnest(CAST(:ids AS uuid[])) AS s(id)
+CROSS JOIN LATERAL (
+    SELECT * FROM metric_samples m WHERE m.server_id = s.id ORDER BY m.ts DESC LIMIT 1
+) AS cur
+LEFT JOIN LATERAL (
+    SELECT p.ts, p.net_rx_bytes, p.net_tx_bytes FROM metric_samples p
+    WHERE p.server_id = s.id AND p.ts < cur.ts ORDER BY p.ts DESC LIMIT 1
+) AS prev ON true
 """)
 
+# Checks of each server's most recent check time; max(ts) per server uses the primary key.
 LATEST_CHECKS = text("""
-SELECT DISTINCT ON (c.server_id, c.name)
-       c.server_id, c.name, c.kind, c.ok, c.latency_ms, c.detail, c.ts
-FROM service_checks c
-WHERE c.server_id = ANY(:ids)
-  AND c.ts = (SELECT max(ts) FROM service_checks x WHERE x.server_id = c.server_id)
-ORDER BY c.server_id, c.name, c.ts DESC
+SELECT c.server_id, c.name, c.kind, c.ok, c.latency_ms, c.detail, c.ts
+FROM unnest(CAST(:ids AS uuid[])) AS s(id)
+CROSS JOIN LATERAL (SELECT max(x.ts) AS ts FROM service_checks x WHERE x.server_id = s.id) AS last
+JOIN service_checks c ON c.server_id = s.id AND c.ts = last.ts
+ORDER BY c.server_id, c.name
 """)
 
 LATEST_DISKS = text("""
-SELECT d.mount, d.used_bytes, d.total_bytes FROM disk_samples d
-WHERE d.server_id = :sid
-  AND d.ts = (SELECT max(ts) FROM disk_samples x WHERE x.server_id = :sid)
+SELECT d.mount, d.used_bytes, d.total_bytes
+FROM (SELECT max(x.ts) AS ts FROM disk_samples x WHERE x.server_id = :sid) AS last
+JOIN disk_samples d ON d.server_id = :sid AND d.ts = last.ts
 ORDER BY d.mount
 """)
 
