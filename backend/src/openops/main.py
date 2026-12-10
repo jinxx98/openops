@@ -10,7 +10,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from openops.api.errors import Problem, install_problem_handlers
 from openops.api.middleware import BodySizeLimitMiddleware
 from openops.api.ratelimit import LoginRateLimiter
-from openops.api.routes import auth, health, ingest
+from openops.api.routes import auth, health, ingest, servers
 from openops.core.config import Settings, get_settings
 from openops.schemas.ingest import IngestBatch
 
@@ -57,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(ingest.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
+    app.include_router(servers.router, prefix=API_PREFIX)
     trusted = settings.trusted_proxy_list()
     if trusted:
         # X-Forwarded-For is honoured only from these addresses (e.g. the dashboard's nginx).
