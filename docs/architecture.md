@@ -49,9 +49,9 @@ flowchart LR
 
 | Container | Responsibility | Status |
 |---|---|---|
-| Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | collection implemented (`collect --once`); service checks and sending *planned* |
+| Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | implemented (`collect --once`, `run`) |
 | Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | agent authentication and ingest implemented; alerts and dashboard API *planned* |
-| Database | Persist servers, samples, alerts and events; enforce alert deduplication | servers and samples implemented; alerts and events *planned* |
+| Database | Persist servers, samples, alerts and events; enforce alert deduplication | servers, samples, disks and service checks implemented; alerts and events *planned* |
 | Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | application shell only |
 
 ## Data flow
@@ -78,8 +78,8 @@ flowchart LR
 
 ## Data model overview
 
-`servers`, `metric_samples` and `disk_samples` exist; the other tables are
-*planned*. Details and trade-offs are in
+`servers`, `metric_samples`, `disk_samples` and `service_checks` exist; the
+other tables are *planned*. Details and trade-offs are in
 [ADR-0002](adr/0002-wide-metrics-table-with-batched-retention.md).
 
 | Table | Purpose |
@@ -111,7 +111,7 @@ See [ADR-0007](adr/0007-monorepo-layout.md).
 | `agent/` | Python agent |
 | `backend/` | FastAPI backend |
 | `frontend/` | React dashboard; UI choices in [ADR-0006](adr/0006-vanilla-framework-recharts-and-lucide.md) |
-| `deploy/` | Docker Compose demo with three Ubuntu servers (*planned*) |
+| `deploy/` | Docker Compose demo with three Ubuntu servers ([tutorial](tutorials/run-the-demo.md)) |
 | `docs/` | This document and the decision records |
 
 ## Known limitations
