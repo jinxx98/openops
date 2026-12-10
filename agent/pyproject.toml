@@ -7,6 +7,9 @@ license = "MIT"
 requires-python = ">=3.12"
 dependencies = []
 
+[project.scripts]
+openops-agent = "openops_agent.cli:main"
+
 [dependency-groups]
 dev = ["mypy", "packaging", "pytest", "ruff"]
 

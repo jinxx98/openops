@@ -6,8 +6,8 @@ sends them over authenticated HTTP to a FastAPI backend. The backend stores the
 history in PostgreSQL, evaluates alert rules, and serves a React dashboard for
 operators.
 
-> **Status:** early development (milestone M0: repository foundations).
-> Nothing is usable yet.
+> **Status:** early development. The agent can collect a sample from the command
+> line; the backend and dashboard are not usable yet.
 
 ## Repository layout
 
@@ -37,6 +37,7 @@ Run the API locally with `make -C backend run` (health check at
 
 - [Architecture overview](docs/architecture.md)
 - [Architecture decision records](docs/adr/README.md)
+- [Agent reference](docs/reference/agent.md)
 
 ## Licence
 

@@ -49,7 +49,7 @@ flowchart LR
 
 | Container | Responsibility | Status |
 |---|---|---|
-| Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | *planned* (package skeleton exists) |
+| Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | collection implemented (`collect --once`); service checks and sending *planned* |
 | Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | health endpoint only |
 | Database | Persist servers, samples, alerts and events; enforce alert deduplication | *planned* |
 | Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | application shell only |
