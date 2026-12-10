@@ -14,6 +14,9 @@ dependencies = [
     "uvicorn[standard]",
 ]
 
+[project.scripts]
+openops-admin = "openops.admin:main"
+
 [dependency-groups]
 dev = [
  "httpx2>=2.18.1",

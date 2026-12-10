@@ -1,0 +1,59 @@
+"""Administration commands: `openops-admin create-server NAME`, `openops-admin rotate-key NAME`."""
+
+import argparse
+import asyncio
+import sys
+from collections.abc import Sequence
+
+from openops.core.config import get_settings
+from openops.db import create_engine, session_factory
+from openops.services.servers import (
+    ServerExistsError,
+    ServerNotFoundError,
+    register_server,
+    rotate_key,
+)
+
+KEY_NOTICE = "Store this key now: it is shown only once and cannot be recovered."
+
+
+async def _run(command: str, name: str) -> int:
+    engine = create_engine(get_settings().database_url)
+    try:
+        async with session_factory(engine)() as session:
+            if command == "create-server":
+                try:
+                    _, key = await register_server(session, name)
+                except ServerExistsError:
+                    print(f"A server named {name!r} already exists.", file=sys.stderr)
+                    return 1
+                print(f"Created server {name!r}.")
+            else:
+                try:
+                    key = await rotate_key(session, name)
+                except ServerNotFoundError:
+                    print(f"No server named {name!r}.", file=sys.stderr)
+                    return 1
+                print(f"Rotated the key of {name!r}; the previous key no longer works.")
+            print(f"API key: {key}")
+            print(KEY_NOTICE)
+            return 0
+    finally:
+        await engine.dispose()
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="openops-admin")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command, help_text in (
+        ("create-server", "register a server and print its API key"),
+        ("rotate-key", "replace a server's API key"),
+    ):
+        sub = commands.add_parser(command, help=help_text)
+        sub.add_argument("name")
+    args = parser.parse_args(argv)
+    return asyncio.run(_run(args.command, args.name))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
