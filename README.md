@@ -20,7 +20,7 @@ operators.
 
 ## Development
 
-Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 22+.
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 22.22.2+ (or 24.15+).
 
 ```sh
 (cd agent && uv sync)
