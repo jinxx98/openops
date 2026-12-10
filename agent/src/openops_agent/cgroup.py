@@ -16,10 +16,33 @@ def _read(path: Path) -> str:
     return path.read_text().strip()
 
 
+def cpu_quota(cg: Path) -> float | None:
+    """CPUs allowed by cpu.max (quota / period), or None when unlimited or absent.
+
+    cpu.max is absent when the cpu controller is not enabled for this cgroup, which is
+    common for rootless containers. Malformed content raises ValueError.
+    """
+    path = cg / "cpu.max"
+    if not path.exists():
+        return None
+    parts = _read(path).split()
+    if len(parts) != 2:
+        raise ValueError(f"unexpected cpu.max content: {' '.join(parts)!r}")
+    quota, period = parts
+    return None if quota == "max" else int(quota) / int(period)
+
+
+def memory_max(cg: Path) -> int | None:
+    """Bytes allowed by memory.max, or None when unlimited or absent."""
+    path = cg / "memory.max"
+    if not path.exists():
+        return None
+    raw = _read(path)
+    return None if raw == "max" else int(raw)
+
+
 def _is_limited(cg: Path) -> bool:
-    cpu_quota = _read(cg / "cpu.max").split()[0] if (cg / "cpu.max").exists() else "max"
-    memory_max = _read(cg / "memory.max") if (cg / "memory.max").exists() else "max"
-    return cpu_quota != "max" or memory_max != "max"
+    return cpu_quota(cg) is not None or memory_max(cg) is not None
 
 
 def detect_cgroup(proc_root: Path = PROC, cgroup_root: Path = CGROUP_ROOT) -> Path | None:
@@ -62,9 +85,9 @@ def _count_cpus(cpuset: str) -> int:
 
 def effective_cpus(cg: Path) -> float:
     """CPUs available to the cgroup: quota/period, else the cpuset size, else all CPUs."""
-    quota, _, period = _read(cg / "cpu.max").partition(" ")
-    if quota != "max":
-        return int(quota) / int(period)
+    quota = cpu_quota(cg)
+    if quota is not None:
+        return quota
     cpuset = cg / "cpuset.cpus.effective"
     if cpuset.exists() and _read(cpuset):
         return float(_count_cpus(_read(cpuset)))
@@ -80,6 +103,6 @@ def read_cgroup_memory(cg: Path, proc_root: Path = PROC) -> tuple[int, int]:
         key, _, value = line.partition(" ")
         if key == "inactive_file":
             inactive_file = int(value)
-    raw_limit = _read(cg / "memory.max")
-    limit = read_host_memory(proc_root)[1] if raw_limit == "max" else int(raw_limit)
+    cgroup_limit = memory_max(cg)
+    limit = read_host_memory(proc_root)[1] if cgroup_limit is None else cgroup_limit
     return max(0, current - inactive_file), limit

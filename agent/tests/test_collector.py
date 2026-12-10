@@ -98,3 +98,27 @@ def test_missing_init_stat_reports_error(tmp_path: Path) -> None:
     assert sample.init_uptime_s is None
     assert set(sample.errors) == {"init_uptime"}
     assert sample.host_uptime_s == 500.0
+
+
+MEMORY_ONLY_NO_CPU_CONTROLLER = {
+    "cpu.stat": "usage_usec 0\n",
+    "memory.max": "536870912\n",
+    "memory.current": "100000000\n",
+    "memory.stat": "inactive_file 0\n",
+    "cpuset.cpus.effective": "0-1\n",
+}
+
+
+def test_memory_limit_without_cpu_controller_does_not_crash(tmp_path: Path) -> None:
+    collector = make_collector(tmp_path, MEMORY_ONLY_NO_CPU_CONTROLLER, ())
+    sample = collector.collect()
+    assert sample.scope == "cgroup"
+    assert sample.cpu_limit == 2.0
+    assert sample.mem_limit_bytes == 536_870_912
+
+
+def test_malformed_cgroup_files_fall_back_to_host_scope(tmp_path: Path) -> None:
+    collector = make_collector(tmp_path, {**UNLIMITED, "cpu.max": "\n", "memory.max": "lots\n"}, ())
+    sample = collector.collect()
+    assert sample.scope == "host"
+    assert "scope" in sample.errors

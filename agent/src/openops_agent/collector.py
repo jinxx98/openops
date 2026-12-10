@@ -54,14 +54,21 @@ class Collector:
         self._clk_tck = clk_tck
         self._started = clock()
         self._mono = self._started
-        self._cgroup = detect_cgroup(proc_root, cgroup_root)
+        self._scope_error: str | None = None
+        try:
+            self._cgroup = detect_cgroup(proc_root, cgroup_root)
+            cgroup_cpus = None if self._cgroup is None else effective_cpus(self._cgroup)
+        except READ_ERRORS as exc:
+            # Unreadable cgroup files must never stop collection: fall back to host scope.
+            self._cgroup, cgroup_cpus = None, None
+            self._scope_error = f"{type(exc).__name__}: {exc} (falling back to host scope)"
         self.scope: Scope = "host" if self._cgroup is None else "cgroup"
-        if self._cgroup is None:
+        if self._cgroup is None or cgroup_cpus is None:
             self.cpu_limit: float | None = None
             self._cpu = CpuSampler(read_host=lambda: read_host_cpu_times(proc_root))
         else:
             cg = self._cgroup
-            self.cpu_limit = effective_cpus(cg)
+            self.cpu_limit = cgroup_cpus
             self._cpu = CpuSampler(
                 read_cgroup_usec=lambda: read_cgroup_cpu_usage_usec(cg),
                 cpus=self.cpu_limit,
@@ -79,6 +86,8 @@ class Collector:
     def collect(self) -> Sample:
         self._mono = self._clock()
         errors: dict[str, str] = {}
+        if self._scope_error is not None:
+            errors["scope"] = self._scope_error
 
         def attempt[T](name: str, read: Callable[[], T]) -> T | None:
             try:
