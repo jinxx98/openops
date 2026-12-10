@@ -132,3 +132,21 @@ def test_malformed_cgroup_files_fall_back_to_host_scope(tmp_path: Path) -> None:
     sample = collector.collect()
     assert sample.scope == "host"
     assert "scope" in sample.errors
+
+
+def test_collector_runs_checks(tmp_path: Path) -> None:
+    from openops_agent.config import CheckConfig
+
+    proc, cg, etc = host_tree(tmp_path, cgroup=UNLIMITED)
+    (proc / "42").mkdir()
+    (proc / "42/comm").write_text("nginx\n")
+    (proc / "42/cmdline").write_text("nginx\0")
+    collector = Collector(
+        mounts=(),
+        proc_root=proc,
+        cgroup_root=cg,
+        etc_root=etc,
+        checks=(CheckConfig("web", "process", "nginx"), CheckConfig("db", "process", "postgres")),
+    )
+    results = {c.name: c.ok for c in collector.collect().checks}
+    assert results == {"web": True, "db": False}

@@ -62,3 +62,12 @@ def test_uptimes_rounded_to_two_decimals() -> None:
         12.17,
         3.01,
     )
+
+
+def test_sample_serialises_checks() -> None:
+    from openops_agent.model import CheckResult
+
+    sample = make_sample(checks=(CheckResult("web", "http", False, 3.2, "status 503"),))
+    assert json.loads(json.dumps(sample.to_dict()))["checks"] == [
+        {"name": "web", "kind": "http", "ok": False, "latency_ms": 3.2, "detail": "status 503"}
+    ]

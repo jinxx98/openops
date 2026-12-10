@@ -18,6 +18,8 @@ from openops_agent.cgroup import (
     read_cgroup_cpu_usage_usec,
     read_cgroup_memory,
 )
+from openops_agent.checks import run_check
+from openops_agent.config import CheckConfig
 from openops_agent.cpu import CpuSampler
 from openops_agent.disk import read_disk_usage
 from openops_agent.model import DiskUsage, LimitSource, Sample, Scope, SystemInfo
@@ -47,8 +49,10 @@ class Collector:
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         clk_tck: int | None = None,
+        checks: Sequence[CheckConfig] = (),
     ) -> None:
         self._mounts = tuple(mounts)
+        self._checks = tuple(checks)
         self._proc = proc_root
         self._etc = etc_root
         self._clock = clock
@@ -144,4 +148,5 @@ class Collector:
             disks=tuple(disks),
             system=self._system(),
             errors=errors,
+            checks=tuple(run_check(check, self._proc) for check in self._checks),
         )

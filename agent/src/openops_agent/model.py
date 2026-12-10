@@ -17,6 +17,15 @@ class DiskUsage:
 
 
 @dataclass(frozen=True)
+class CheckResult:
+    name: str
+    kind: str
+    ok: bool
+    latency_ms: float | None
+    detail: str
+
+
+@dataclass(frozen=True)
 class SystemInfo:
     hostname: str
     os_name: str
@@ -48,6 +57,7 @@ class Sample:
     disks: tuple[DiskUsage, ...]
     system: SystemInfo
     errors: dict[str, str] = field(default_factory=dict)
+    checks: tuple[CheckResult, ...] = ()
 
     def __post_init__(self) -> None:
         if self.ts.tzinfo is None:
@@ -61,4 +71,5 @@ class Sample:
             value = data[key]
             data[key] = None if value is None else round(value, 2)
         data["disks"] = [asdict(d) for d in self.disks]
+        data["checks"] = [asdict(c) for c in self.checks]
         return data
