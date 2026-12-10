@@ -50,8 +50,8 @@ flowchart LR
 | Container | Responsibility | Status |
 |---|---|---|
 | Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | collection implemented (`collect --once`); service checks and sending *planned* |
-| Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | health endpoint only |
-| Database | Persist servers, samples, alerts and events; enforce alert deduplication | *planned* |
+| Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | agent authentication and ingest implemented; alerts and dashboard API *planned* |
+| Database | Persist servers, samples, alerts and events; enforce alert deduplication | servers and samples implemented; alerts and events *planned* |
 | Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | application shell only |
 
 ## Data flow
@@ -78,7 +78,8 @@ flowchart LR
 
 ## Data model overview
 
-*Planned.* Details and trade-offs are in
+`servers`, `metric_samples` and `disk_samples` exist; the other tables are
+*planned*. Details and trade-offs are in
 [ADR-0002](adr/0002-wide-metrics-table-with-batched-retention.md).
 
 | Table | Purpose |
@@ -96,8 +97,8 @@ flowchart LR
 - Agents authenticate with per-server keys, stored only as hashes and rotatable.
 - The dashboard uses a single administrator account with an httpOnly session
   cookie. *Planned.*
-- Payloads are validated, size-limited and rate-limited; samples timestamped in
-  the future are rejected. *Planned.*
+- Payloads are validated and size-limited, and samples timestamped in the
+  future are rejected. Per-key rate limiting is *planned*.
 - Secrets come from environment variables and are never committed.
 - Production deployments must terminate TLS in front of the backend.
 
