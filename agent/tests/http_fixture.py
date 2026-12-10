@@ -2,7 +2,7 @@
 
 import json
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,10 +14,13 @@ class Recorder:
     statuses: list[int] = field(default_factory=lambda: [200])
     requests: list[dict[str, Any]] = field(default_factory=list)
     max_samples: int | None = None  # answer 413 when a batch is larger than this
+    too_large: Callable[[list[dict[str, Any]]], bool] | None = None  # custom 413 rule
 
     def next_status(self, body: bytes) -> int:
-        too_many = self.max_samples is not None and body
-        if too_many and len(json.loads(body).get("samples", [])) > (self.max_samples or 0):
+        samples = json.loads(body).get("samples", []) if body else []
+        if self.max_samples is not None and len(samples) > self.max_samples:
+            return 413
+        if self.too_large is not None and self.too_large(samples):
             return 413
         return self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
 
