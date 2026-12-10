@@ -3,7 +3,7 @@
 FROM ubuntu:24.04
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       python3 python3-venv tini stress-ng curl ca-certificates \
+       python3 python3-venv tini stress-ng curl ca-certificates procps \
     && rm -rf /var/lib/apt/lists/*
 COPY agent/pyproject.toml agent/README.md /tmp/agent/
 COPY agent/src /tmp/agent/src

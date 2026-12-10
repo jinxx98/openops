@@ -1,4 +1,4 @@
-.PHONY: check check-agent check-backend check-frontend
+.PHONY: check check-agent check-backend check-frontend demo demo-down demo-reset demo-check demo-logs
 
 check: check-agent check-backend check-frontend
 
@@ -10,3 +10,32 @@ check-backend:
 
 check-frontend:
 	$(MAKE) -C frontend lint typecheck test build
+
+# ---------------------------------------------------------------- demo
+DEMO = docker compose -f deploy/compose.demo.yaml
+SERVER ?= api-01
+SCENARIOS = cpu memory network disk disk-clear service-down service-up stop offline online backend-restart
+
+demo:
+	$(DEMO) --profile build build
+	$(DEMO) up -d --wait db backend
+	deploy/scripts/bootstrap-demo.sh
+	$(DEMO) up -d --force-recreate web-01 api-01 db-01
+	$(DEMO) ps --format "table {{.Name}}\t{{.Status}}"
+	@echo "Demo running. Check it with 'make demo-check'; stop it with 'make demo-down'."
+
+demo-check:
+	deploy/scripts/demo-check.sh
+
+demo-logs:
+	$(DEMO) logs --tail 50
+
+demo-down:
+	$(DEMO) --profile build down
+
+demo-reset:
+	$(DEMO) --profile build down --volumes
+	rm -rf deploy/.demo
+
+$(addprefix scenario-,$(SCENARIOS)): scenario-%:
+	SERVER=$(SERVER) deploy/scenarios/$*.sh

@@ -67,7 +67,10 @@ services:
       dockerfile: web/Dockerfile
       additional_contexts:
         base: service:agent-base
-    env_file: .demo/web-01.env
+    env_file:
+      # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
+      - path: .demo/web-01.env
+        required: false
 
   api-01:
     <<: *server
@@ -78,7 +81,10 @@ services:
       dockerfile: api/Dockerfile
       additional_contexts:
         base: service:agent-base
-    env_file: .demo/api-01.env
+    env_file:
+      # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
+      - path: .demo/api-01.env
+        required: false
 
   db-01:
     <<: *server
@@ -89,7 +95,10 @@ services:
       dockerfile: db/Dockerfile
       additional_contexts:
         base: service:agent-base
-    env_file: .demo/db-01.env
+    env_file:
+      # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
+      - path: .demo/db-01.env
+        required: false
 
 volumes:
   demo-db:
