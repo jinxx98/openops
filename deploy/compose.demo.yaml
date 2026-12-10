@@ -65,8 +65,6 @@ services:
     build:
       context: images
       dockerfile: web/Dockerfile
-      additional_contexts:
-        base: service:agent-base
     env_file:
       # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
       - path: .demo/web-01.env
@@ -79,8 +77,6 @@ services:
     build:
       context: images
       dockerfile: api/Dockerfile
-      additional_contexts:
-        base: service:agent-base
     env_file:
       # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
       - path: .demo/api-01.env
@@ -93,8 +89,6 @@ services:
     build:
       context: images
       dockerfile: db/Dockerfile
-      additional_contexts:
-        base: service:agent-base
     env_file:
       # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
       - path: .demo/db-01.env

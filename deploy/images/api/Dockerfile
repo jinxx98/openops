@@ -1,5 +1,7 @@
 # api-01: a small Python HTTP API, plus the OpenOps agent.
-FROM base
+# Built by `make demo` before this image (see deploy/images/agent-base).
+ARG BASE_IMAGE=openops-demo/agent-base:dev
+FROM ${BASE_IMAGE}
 # A dedicated name for the API interpreter, so the process check does not match the agent.
 RUN ln -s /usr/bin/python3 /usr/local/bin/demo-api
 COPY api/app.py /opt/api/app.py

@@ -1,5 +1,7 @@
 # web-01: nginx serving a static page, plus the OpenOps agent.
-FROM base
+# Built by `make demo` before this image (see deploy/images/agent-base).
+ARG BASE_IMAGE=openops-demo/agent-base:dev
+FROM ${BASE_IMAGE}
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nginx \
     && rm -rf /var/lib/apt/lists/*
