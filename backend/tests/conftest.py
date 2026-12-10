@@ -20,7 +20,7 @@ from openops.db import create_engine, get_session, session_factory
 from openops.main import create_app
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TABLES = "servers, metric_samples, disk_samples"
+TABLES = "servers, metric_samples, disk_samples, service_checks"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -125,3 +125,13 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
         yield http
+
+
+@pytest.fixture
+async def key(sessions: async_sessionmaker[AsyncSession]) -> str:
+    """API key of a registered server named api-01."""
+    from openops.services.servers import register_server
+
+    async with sessions() as session:
+        _, api_key = await register_server(session, "api-01")
+    return api_key

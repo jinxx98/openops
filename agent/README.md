@@ -1,12 +1,15 @@
 # OpenOps agent
 
-Python agent that reads metrics on a Linux server. It currently supports one-off
-collection; sending samples to the OpenOps backend is planned.
+Python agent that reads metrics and service health on a Linux server and sends
+them to the OpenOps backend. It uses only the Python standard library.
 
 ```sh
 uv sync
-uv run openops-agent collect --once
+uv run openops-agent collect --once          # print one sample
+uv run openops-agent run --config agent.toml # collect and send until stopped
 ```
 
-The command only works on Linux. Options, output fields and the host/cgroup
-scope rules are described in the [agent reference](../docs/reference/agent.md).
+The commands only work on Linux. Configuration, output fields, delivery rules
+and the host/cgroup scope are described in the
+[agent reference](../docs/reference/agent.md); an example configuration is in
+[examples/agent.toml](examples/agent.toml).

@@ -63,6 +63,29 @@ jobs:
       - name: Verify cgroup-scoped metrics in limited and unlimited containers
         run: make -C agent verify-container
 
+  demo-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the demo
+        run: make demo
+      - name: Check that the three servers deliver real data
+        run: make demo-check
+      - name: Stop nginx on web-01 and check that the failure is stored
+        run: |
+          make scenario-service-down SERVER=web-01
+          sleep 20
+          docker compose -f deploy/compose.demo.yaml exec -T db psql -U openops -d openops -tA -c \
+            "SELECT count(*) FROM service_checks c JOIN servers s ON s.id = c.server_id
+             WHERE s.name = 'web-01' AND c.name = 'nginx-http' AND NOT c.ok
+               AND c.detail = 'connection refused'" | grep -qx '[1-9][0-9]*'
+      - name: Show logs on failure
+        if: failure()
+        run: make demo-logs
+      - name: Remove the demo
+        if: always()
+        run: make demo-reset
+
   frontend:
     runs-on: ubuntu-24.04
     defaults:

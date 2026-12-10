@@ -17,3 +17,4 @@ from [template.md](template.md).
 | [0005](0005-polling-for-dashboard-updates.md) | Polling for dashboard updates | Accepted |
 | [0006](0006-vanilla-framework-recharts-and-lucide.md) | Vanilla Framework, Recharts and Lucide for the UI | Accepted |
 | [0007](0007-monorepo-layout.md) | Monorepo with independent packages | Accepted |
+| [0008](0008-standard-library-agent.md) | Standard-library agent | Accepted |

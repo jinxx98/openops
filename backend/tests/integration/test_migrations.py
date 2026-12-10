@@ -12,7 +12,7 @@ from openops.db import create_engine
 
 from ..conftest import alembic_config
 
-EXPECTED = {"servers", "metric_samples", "disk_samples"}
+EXPECTED = {"servers", "metric_samples", "disk_samples", "service_checks"}
 
 
 async def table_names(url: str) -> set[str]:

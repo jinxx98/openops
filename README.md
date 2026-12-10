@@ -6,9 +6,20 @@ sends them over authenticated HTTP to a FastAPI backend. The backend stores the
 history in PostgreSQL, evaluates alert rules, and serves a React dashboard for
 operators.
 
-> **Status:** early development. The agent collects samples from the command
-> line and the backend stores authenticated sample batches; the agent does not
-> send data yet and the dashboard is not usable yet.
+> **Status:** early development. Agents collect and send real metrics and
+> service checks, and the backend stores them; alerts and the dashboard are
+> not built yet.
+
+## Quick start
+
+```sh
+make demo          # PostgreSQL, the backend and three monitored Ubuntu servers
+make demo-check    # verify that real data is flowing
+make demo-down     # stop
+```
+
+See [Run the demo](docs/tutorials/run-the-demo.md) and
+[Run demo scenarios](docs/how-to/run-scenarios.md).
 
 ## Repository layout
 
@@ -17,6 +28,7 @@ operators.
 | `agent/` | Python agent installed on monitored servers |
 | `backend/` | FastAPI service: ingestion, storage, alerting, REST API |
 | `frontend/` | React + TypeScript dashboard (Vite) |
+| `deploy/` | Docker Compose files, images and scripts for the demo |
 | `docs/` | Architecture overview and decision records |
 
 ## Development
@@ -48,6 +60,8 @@ API locally with `make -C backend run` (health check at
 
 - [Architecture overview](docs/architecture.md)
 - [Architecture decision records](docs/adr/README.md)
+- [Run the demo](docs/tutorials/run-the-demo.md)
+- [Run demo scenarios](docs/how-to/run-scenarios.md)
 - [Agent reference](docs/reference/agent.md)
 - [API reference](docs/reference/api.md)
 - [Register a server](docs/how-to/register-a-server.md)

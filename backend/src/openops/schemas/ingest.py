@@ -53,6 +53,15 @@ class SystemIn(BaseModel):
     agent_version: Text = Field(max_length=64)
 
 
+class CheckIn(BaseModel):
+    model_config = Strict
+    name: Text = Field(min_length=1, max_length=64)
+    kind: Literal["process", "tcp", "http", "systemd"]
+    ok: bool
+    latency_ms: Seconds | None
+    detail: Text = Field(max_length=255)
+
+
 class SampleIn(BaseModel):
     model_config = Strict
     ts: AwareDatetime
@@ -71,6 +80,8 @@ class SampleIn(BaseModel):
     disks: list[DiskIn] = Field(max_length=32)
     system: SystemIn
     errors: dict[Text, Text]
+    # Optional so samples from agents without service checks stay valid.
+    checks: list[CheckIn] = Field(default_factory=list, max_length=32)
 
     @field_validator("ts")
     @classmethod
@@ -87,6 +98,14 @@ class SampleIn(BaseModel):
         if len(mounts) != len(set(mounts)):
             raise ValueError("each mount may appear only once per sample")
         return disks
+
+    @field_validator("checks")
+    @classmethod
+    def unique_check_names(cls, checks: list[CheckIn]) -> list[CheckIn]:
+        names = [c.name for c in checks]
+        if len(names) != len(set(names)):
+            raise ValueError("each check name may appear only once per sample")
+        return checks
 
 
 class IngestBatch(BaseModel):
