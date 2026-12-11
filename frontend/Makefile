@@ -12,3 +12,5 @@ test:
 
 build:
 	npm run build
+	@# Fonts and images must be bundled, never loaded from a remote host.
+	@! grep -Eo 'url\(("|'\'')?https?://[^)]*' dist/assets/*.css || (echo 'remote URL in CSS' >&2; exit 1)

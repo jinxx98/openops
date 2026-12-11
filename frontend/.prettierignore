@@ -4,3 +4,5 @@ package-lock.json
 openapi.json
 src/api/schema.d.ts
 tools/openapi/package-lock.json
+test-results
+playwright-report

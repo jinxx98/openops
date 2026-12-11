@@ -24,11 +24,14 @@ SCENARIOS = cpu memory network disk disk-clear service-down service-up stop offl
 demo:
 	$(DEMO) --profile build build agent-base
 	$(DEMO) build
+	deploy/scripts/bootstrap-admin.sh
 	$(DEMO) up -d --wait db backend
 	deploy/scripts/bootstrap-demo.sh
 	$(DEMO) up -d --force-recreate web-01 api-01 db-01
+	$(DEMO) up -d --wait frontend
 	$(DEMO) ps --format "table {{.Name}}\t{{.Status}}"
-	@echo "Demo running. Check it with 'make demo-check'; stop it with 'make demo-down'."
+	@echo "Dashboard: http://127.0.0.1:8080 (sign-in details in deploy/.demo/admin.txt)."
+	@echo "Check it with 'make demo-check'; stop it with 'make demo-down'."
 
 demo-check:
 	deploy/scripts/demo-check.sh

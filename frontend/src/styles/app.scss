@@ -1,0 +1,109 @@
+// OpenOps visual identity ("Instrument"): sober technical tool. Neutral surfaces,
+// colour reserved for state, sidebar navigation, bordered panels.
+$font-base-family: '"ubuntu sans", system-ui, sans-serif';
+$font-heading-family: $font-base-family;
+$font-monospace: '"ubuntu sans mono", ui-monospace, monospace';
+@import "vanilla";
+@import "components";
+
+.oo-dir-a {
+  --oo-font-body: "ubuntu sans", system-ui, sans-serif;
+  --oo-font-head: "ubuntu sans", system-ui, sans-serif;
+  --oo-font-figure: "ubuntu sans", system-ui, sans-serif;
+  --oo-font-mono: "ubuntu sans mono", ui-monospace, monospace;
+  --oo-title-size: 1.375rem;
+  --oo-title-weight: 600;
+  --oo-h2-size: 0.875rem;
+  --oo-figure-size: 1.625rem;
+  --oo-figure-weight: 500;
+  --oo-radius: 4px;
+  --oo-gap: 0.75rem;
+  --oo-panel-border: 1px solid var(--oo-border);
+
+  &.is-light {
+    --oo-bg: #f4f5f7;
+    --oo-surface: #ffffff;
+    --oo-surface-2: #eceef1;
+    --oo-border: #dcdfe4;
+    --oo-grid: #e9ebee;
+    --oo-text: #16191d;
+    --oo-text-muted: #59616c;
+    --oo-accent: #2b59c3;
+    --oo-focus: #2b59c3;
+    --oo-meter: #6b7480;
+    --oo-series-1: #2b59c3;
+    --oo-series-2: #c75b12;
+    --oo-ok: #1d7a3d;
+    --oo-ok-bg: #e3f3e8;
+    --oo-warn: #8a5800;
+    --oo-warn-bg: #fbf0d9;
+    --oo-crit: #b8242b;
+    --oo-crit-bg: #fbe4e4;
+  }
+  &.is-dark {
+    --oo-bg: #0f1215;
+    --oo-surface: #171b20;
+    --oo-surface-2: #222830;
+    --oo-border: #2b323a;
+    --oo-grid: #232a31;
+    --oo-text: #e6e9ed;
+    --oo-text-muted: #9aa3ad;
+    --oo-accent: #7aa2f7;
+    --oo-focus: #7aa2f7;
+    --oo-meter: #8b95a1;
+    --oo-series-1: #5b8cf5;
+    --oo-series-2: #c9661f;
+    --oo-ok: #5fcf86;
+    --oo-ok-bg: #16301f;
+    --oo-warn: #f0b545;
+    --oo-warn-bg: #352812;
+    --oo-crit: #ff7b7b;
+    --oo-crit-bg: #3a1a1c;
+  }
+}
+
+.oo-shell--sidebar {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+.oo-sidebar {
+  background: var(--oo-surface);
+  border-right: 1px solid var(--oo-border);
+  padding: 1rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  .oo-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+}
+.oo-sidebar__foot {
+  margin-top: auto !important;
+  color: var(--oo-text-muted);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 720px) {
+  // minmax(0, …) lets wide tables scroll inside their wrapper instead of widening the page.
+  .oo-shell--sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oo-sidebar {
+    flex-direction: row;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--oo-border);
+    overflow-x: auto;
+  }
+  .oo-sidebar .oo-nav {
+    flex-direction: row;
+  }
+  .oo-sidebar .oo-nav__count {
+    margin-left: 0.25rem;
+  }
+}

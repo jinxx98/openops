@@ -1,7 +1,39 @@
-export default function App() {
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { BrowserRouter, Route, Routes } from "react-router";
+import { RequireAuth } from "./components/RequireAuth";
+import { Shell } from "./components/Shell";
+import { LoginPage } from "./features/auth/LoginPage";
+import { Overview } from "./features/servers/Overview";
+import { ServerDetailPage } from "./features/servers/ServerDetail";
+import { ServerList } from "./features/servers/ServerList";
+import { createQueryClient } from "./queryClient";
+import { ThemeProvider } from "./ThemeProvider";
+
+export function AppRoutes() {
   return (
-    <main>
-      <h1>OpenOps</h1>
-    </main>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<RequireAuth />}>
+        <Route element={<Shell />}>
+          <Route index element={<Overview />} />
+          <Route path="servers" element={<ServerList />} />
+          <Route path="servers/:id" element={<ServerDetailPage />} />
+        </Route>
+      </Route>
+    </Routes>
+  );
+}
+
+export default function App() {
+  const [client] = useState(createQueryClient);
+  return (
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
