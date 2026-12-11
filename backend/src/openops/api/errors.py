@@ -13,6 +13,15 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
 
+# Fixed RFC 9110 reason phrases: Python's HTTPStatus phrases change between versions
+# (422 is "Unprocessable Entity" in 3.12 and "Unprocessable Content" in 3.13), which
+# would make the API contract depend on the interpreter.
+_TITLES = {413: "Content Too Large", 422: "Unprocessable Content"}
+
+
+def problem_title(status: int) -> str:
+    return _TITLES.get(status) or HTTPStatus(status).phrase
+
 
 class Problem(BaseModel):
     """RFC 9457 problem details, as documented in the OpenAPI schema."""
@@ -28,7 +37,7 @@ def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
     """OpenAPI `responses` entries for problem-details errors."""
     return {
         status: {
-            "description": HTTPStatus(status).phrase,
+            "description": problem_title(status),
             "content": {PROBLEM_JSON: {"schema": {"$ref": "#/components/schemas/Problem"}}},
         }
         for status in statuses
@@ -62,7 +71,7 @@ def problem_response(
 ) -> JSONResponse:
     body: dict[str, Any] = {
         "type": "about:blank",
-        "title": HTTPStatus(status).phrase,
+        "title": problem_title(status),
         "status": status,
     }
     if detail:
