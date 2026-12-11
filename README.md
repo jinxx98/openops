@@ -7,14 +7,15 @@ history in PostgreSQL, evaluates alert rules, and serves a React dashboard for
 operators.
 
 > **Status:** early development. Agents collect and send real metrics and
-> service checks, and the backend stores them; alerts and the dashboard are
-> not built yet.
+> service checks, the backend stores them, and a dashboard shows them; alerts
+> are not built yet.
 
 ## Quick start
 
 ```sh
-make demo          # PostgreSQL, the backend and three monitored Ubuntu servers
+make demo          # PostgreSQL, the backend, the dashboard and three Ubuntu servers
 make demo-check    # verify that real data is flowing
+# dashboard: http://127.0.0.1:8080 (sign-in details in deploy/.demo/admin.txt)
 make demo-down     # stop
 ```
 

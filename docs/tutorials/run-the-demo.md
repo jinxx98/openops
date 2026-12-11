@@ -15,9 +15,10 @@ From the repository root:
 make demo
 ```
 
-This builds the images, starts PostgreSQL and the backend, registers three
-servers and writes their API keys to `deploy/.demo/` (ignored by git, readable
-only by you), then starts the servers:
+This builds the images, creates the dashboard administrator, starts PostgreSQL
+and the backend, registers three servers and writes their API keys to
+`deploy/.demo/` (ignored by git, readable only by you), then starts the servers
+and the dashboard:
 
 | Server | Service | Service checks |
 |---|---|---|
@@ -30,7 +31,15 @@ Each server is a container limited to **1 CPU and 512 MiB**, with a 100 MiB
 sample every 15 seconds to the backend, which listens on `http://127.0.0.1:8000`
 (API documentation at `http://127.0.0.1:8000/docs`).
 
-## 2. Check
+## 2. Open the dashboard
+
+Open **http://127.0.0.1:8080** and sign in as `admin` with the password stored in
+`deploy/.demo/admin.txt` (generated once, readable only by you). The overview
+lists the three servers; select one to see its charts, service checks and
+details. Data refreshes every 15 seconds; use the theme button to switch
+between light and dark.
+
+From the command line you can also run:
 
 ```sh
 make demo-check
@@ -61,6 +70,10 @@ make demo-reset    # also delete the stored data and the keys
 - On macOS and Windows, Docker runs inside a Linux virtual machine. The demo
   servers report their own container limits; any host-level value describes
   that virtual machine, not your computer.
+- The dashboard is served by nginx, which forwards `/api/` to the backend, so
+  browser and API share one origin. It runs over plain HTTP on your machine
+  only, which is why the demo sets `OPENOPS_SESSION_COOKIE_SECURE=false`
+  explicitly; real deployments use HTTPS and keep the default.
 - The agents reach the backend over plain HTTP on Docker's internal network
   (`allow_insecure_http = true` in `deploy/images/*/agent.toml`). Real servers
   must use HTTPS.

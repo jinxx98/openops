@@ -704,3 +704,38 @@ fieldset.oo-segmented {
   padding: 0;
   min-width: 0;
 }
+
+@media (max-width: 720px) {
+  .oo-sidebar {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+  .oo-sidebar__actions {
+    margin: 0 0 0 auto;
+    flex-direction: row;
+  }
+  .oo-sidebar__actions .oo-button {
+    white-space: nowrap;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.8125rem;
+  }
+}
+.oo-server-link {
+  white-space: nowrap;
+}
+.oo-root .oo-field label {
+  margin: 0;
+  padding: 0;
+}
+.oo-root .oo-field input {
+  margin: 0;
+}
+// Visually hidden helpers are absolutely positioned: keep them inside the scrolling
+// wrapper, otherwise they widen the whole page on narrow screens.
+.oo-table-wrap,
+.oo-data-table {
+  position: relative;
+}
+.oo-login .oo-title {
+  margin-bottom: 1rem;
+}

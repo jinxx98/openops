@@ -27,6 +27,8 @@ export interface ChartProps {
   format: (value: number) => string;
   domain?: [number, number];
   threshold?: { value: number; label: string };
+  /** Axis labels; defaults to `format` (values in tooltips and tables keep full precision). */
+  tickFormat?: (value: number) => string;
 }
 
 export default function TimeSeriesChart({
@@ -36,13 +38,14 @@ export default function TimeSeriesChart({
   format,
   domain,
   threshold,
+  tickFormat,
 }: ChartProps) {
   const grid = token("--oo-grid");
   const muted = token("--oo-text-muted");
   const tick = { fill: muted, fontSize: 11, fontFamily: token("--oo-font-mono") };
   return (
     <ResponsiveContainer width="100%" height={180}>
-      <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+      <LineChart data={data} margin={{ top: 8, right: 28, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={grid} vertical={false} />
         <XAxis
           dataKey="t"
@@ -58,7 +61,7 @@ export default function TimeSeriesChart({
           axisLine={false}
           width={56}
           domain={domain ?? [0, "auto"]}
-          tickFormatter={(v: number) => format(v)}
+          tickFormatter={(v: number) => (tickFormat ?? format)(v)}
         />
         <Tooltip
           isAnimationActive={false}

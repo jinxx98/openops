@@ -87,8 +87,9 @@ $font-monospace: '"ubuntu sans mono", ui-monospace, monospace';
 }
 
 @media (max-width: 720px) {
+  // minmax(0, …) lets wide tables scroll inside their wrapper instead of widening the page.
   .oo-shell--sidebar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .oo-sidebar {
     flex-direction: row;

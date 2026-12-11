@@ -23,6 +23,7 @@ const RANGES: { id: TimeRange; label: string }[] = [
   { id: "7d", label: "7 d" },
 ];
 const pct = (v: number) => `${v.toFixed(1)}%`;
+const pctTick = (v: number) => `${Math.round(v)}%`;
 
 function limitText(server: ServerDetail): string {
   const latest = server.latest;
@@ -76,6 +77,7 @@ function MetricsTab({ metrics }: { metrics: Metrics }) {
         series={[{ key: "cpu_pct", label: "CPU", colorToken: "--oo-series-1" }]}
         unit="%"
         format={pct}
+        tickFormat={pctTick}
         domain={[0, 100]}
       />
       <ChartPanel
@@ -85,6 +87,7 @@ function MetricsTab({ metrics }: { metrics: Metrics }) {
         series={[{ key: "mem_pct", label: "Memory", colorToken: "--oo-series-1" }]}
         unit="%"
         format={pct}
+        tickFormat={pctTick}
         domain={[0, 100]}
       />
       <ChartPanel
@@ -109,6 +112,7 @@ function MetricsTab({ metrics }: { metrics: Metrics }) {
         }))}
         unit="%"
         format={pct}
+        tickFormat={pctTick}
         domain={[0, 100]}
       />
     </div>

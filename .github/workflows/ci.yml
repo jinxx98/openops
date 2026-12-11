@@ -71,6 +71,15 @@ jobs:
         run: make demo
       - name: Check that the three servers deliver real data
         run: make demo-check
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Sign in to the dashboard and browse it like a user (Playwright)
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
       - name: Stop nginx on web-01 and check that the failure is stored
         run: |
           make scenario-service-down SERVER=web-01

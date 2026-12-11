@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "api:types": "npm --prefix tools/openapi ci --silent && node tools/openapi/node_modules/openapi-typescript/bin/cli.js openapi.json -o src/api/schema.d.ts"
+    "api:types": "npm --prefix tools/openapi ci --silent && node tools/openapi/node_modules/openapi-typescript/bin/cli.js openapi.json -o src/api/schema.d.ts",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/ubuntu-sans": "^5.3.1",

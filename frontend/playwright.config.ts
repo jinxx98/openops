@@ -1,0 +1,14 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/** End-to-end tests against the running demo (`make demo`). */
+export default defineConfig({
+  testDir: "e2e",
+  timeout: 90_000,
+  retries: 0,
+  reporter: [["list"]],
+  use: {
+    baseURL: process.env.OPENOPS_URL ?? "http://127.0.0.1:8080",
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+});

@@ -50,9 +50,9 @@ flowchart LR
 | Container | Responsibility | Status |
 |---|---|---|
 | Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | implemented (`collect --once`, `run`) |
-| Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | agent authentication and ingest implemented; alerts and dashboard API *planned* |
+| Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | agent and admin authentication, ingest and read API implemented; alerts *planned* |
 | Database | Persist servers, samples, alerts and events; enforce alert deduplication | servers, samples, disks and service checks implemented; alerts and events *planned* |
-| Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | application shell only |
+| Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | sign-in, overview, server list and detail implemented; alerts and events *planned* |
 
 ## Data flow
 
@@ -96,7 +96,7 @@ other tables are *planned*. Details and trade-offs are in
 
 - Agents authenticate with per-server keys, stored only as hashes and rotatable.
 - The dashboard uses a single administrator account with an httpOnly session
-  cookie. *Planned.*
+  cookie stored server-side; see the [API reference](reference/api.md).
 - Payloads are validated and size-limited, and samples timestamped in the
   future are rejected. Per-key rate limiting is *planned*.
 - Secrets come from environment variables and are never committed.
