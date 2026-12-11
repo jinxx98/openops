@@ -50,8 +50,8 @@ flowchart LR
 | Container | Responsibility | Status |
 |---|---|---|
 | Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | implemented (`collect --once`, `run`) |
-| Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | agent and admin authentication, ingest and read API implemented; alerts *planned* |
-| Database | Persist servers, samples, alerts and events; enforce alert deduplication | servers, samples, disks and service checks implemented; alerts and events *planned* |
+| Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | implemented |
+| Database | Persist servers, samples, alerts and events; enforce alert deduplication | implemented (retention *planned*) |
 | Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | sign-in, overview, server list and detail implemented; alerts and events *planned* |
 
 ## Data flow
@@ -67,8 +67,10 @@ flowchart LR
 3. The backend authenticates the key, validates the payload, and stores the
    samples idempotently, so retried batches create no duplicates. The ingest
    also updates the server's last-seen time, which acts as its heartbeat.
-4. Threshold rules are evaluated on ingest. A periodic job marks servers offline
-   when no ingest arrives for three intervals. One firing alert exists per
+4. Threshold rules and service checks are evaluated on ingest, in timestamp
+   order (see [ADR-0009](adr/0009-stateless-chronological-alert-evaluation.md)).
+   A periodic job marks servers offline when no ingest arrives for three of
+   their intervals. One firing alert exists per
    problem, enforced by the database. See
    [ADR-0004](adr/0004-alert-deduplication-with-partial-unique-index.md).
 5. The dashboard polls the REST API. History queries are aggregated on the
@@ -78,8 +80,7 @@ flowchart LR
 
 ## Data model overview
 
-`servers`, `metric_samples`, `disk_samples` and `service_checks` exist; the
-other tables are *planned*. Details and trade-offs are in
+All tables below exist. Details and trade-offs are in
 [ADR-0002](adr/0002-wide-metrics-table-with-batched-retention.md).
 
 | Table | Purpose |

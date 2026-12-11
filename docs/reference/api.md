@@ -76,14 +76,52 @@ Agent keys are not accepted on these endpoints.
 | `GET /servers/{id}` | One server: the above plus operating system, kernel, agent version, resource scope, uptimes, latest disk usage per mount and the latest result of each check; `404` if unknown |
 | `GET /servers/{id}/metrics?range=1h\|6h\|24h\|7d` | Aggregated history: CPU %, memory %, received and sent bytes/s, and disk usage % per mount; at most 300 points per series |
 
-**Status:** `unknown` until the first sample, `online` while the last contact is
-within three expected intervals (45 s with the default 15 s), `offline` after
-that. The rule assumes every agent uses the default 15 s interval.
+**Status:** `unknown` until the first sample, `online` after each ingest, and
+`offline` once nothing has arrived for three of the server's intervals (agents
+report their interval; 15 s if they do not). A background check runs every
+`OPENOPS_OFFLINE_CHECK_S` seconds (15 by default, 0 disables it).
+
+Each server also reports `firing_alerts`, the number of its alerts currently firing.
 
 **Aggregation:** steps are 15 s (1 h), 90 s (6 h), 5 min (24 h) and 35 min (7 d).
 Network rates are computed between consecutive samples, using the real time
 between them, and then averaged per step; a counter that went backwards (agent
 or container restart) produces no rate rather than a negative one.
+
+## Alerts (session required)
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /alert-rules` | All rules |
+| `POST /alert-rules` | Create a rule (`201`); `409` if the name exists |
+| `PATCH /alert-rules/{id}` | Change any field; the whole resulting rule is validated |
+| `DELETE /alert-rules/{id}` | Delete a rule; its firing alerts are resolved first ("rule removed") |
+| `GET /alerts?status=firing\|resolved&server_id=` | Alerts, newest first, at most 100 |
+| `GET /events?server_id=&type=&before=` | Event log, newest first, 50 per page; pass the response's `next` as `before` for older events |
+
+Changes need the session cookie, the `X-OpenOps-CSRF: 1` header and an allowed
+`Origin`.
+
+**Rules:** `metric` is `cpu_pct`, `mem_pct`, `disk_pct`, `net_rx_rate` or
+`net_tx_rate`; `operator` is `>` or `<`; the alert opens after `for_samples`
+(1–100) consecutive samples past `threshold` and closes when the latest value is
+back past `clear_threshold`, which must lie on the healthy side. `server_id`
+limits a rule to one server; `mount` (disk rules only) limits it to one mount
+point, otherwise every mount is checked. An enabled server-specific rule
+replaces the global rules for the same metric and mount on that server; a
+disabled one replaces nothing. To silence a metric on one server, give it a
+server-specific rule with a threshold it cannot reach.
+
+**Built-in alerts:** *offline* (critical) and *service check failing* (warning,
+after two consecutive failed results of a check). A check missing from a sample
+counts neither as a pass nor as a failure; an alert whose check stays missing
+for four consecutive samples closes with the reason "check no longer reported by
+the agent". Default rules: CPU above 90 % for 3 samples, memory above 90 % for 3,
+disk above 90 %. The evaluation rules are explained in
+[ADR-0009](../adr/0009-stateless-chronological-alert-evaluation.md).
+
+**Event types:** `alert_fired`, `alert_resolved`, `check_missing`,
+`server_offline`, `server_online`.
 
 The OpenAPI schema is the contract (served at `/openapi.json` in development,
 disabled in production): `frontend/openapi.json` and the
