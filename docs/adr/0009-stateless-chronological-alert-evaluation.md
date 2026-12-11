@@ -29,10 +29,16 @@ Option 2, inside the ingest transaction, with the server row locked:
   before the batch* change alert state. `last_sample_at` only ever advances. A
   sample that arrives late and out of order is stored for charts but does not
   rewrite alert history.
-- **Rules.** Only enabled rules count. A server-specific rule overrides the
-  global rules for the same metric and mount; a disabled one overrides nothing.
+- **Rules.** Only enabled rules count. For each metric (and, for disks, each
+  mount), the server's own rules that cover it replace the global ones; a rule
+  without a mount covers every mount. A disabled server rule overrides nothing.
   A firing alert whose rule no longer applies is resolved ("rule no longer
-  applies").
+  applies"). Changing a rule's definition resolves its alerts ("rule changed");
+  deleting it, "rule removed". Rule changes and ingests lock the rule rows, so
+  neither sees the other half-done.
+- **Mounts.** A mount missing from a sample is treated like a missing check:
+  after four consecutive absences its alert closes with "mount no longer
+  reported by the agent".
 - **Hysteresis.** An alert opens after `for_samples` consecutive breaches and
   closes when the latest value passes `clear_threshold`.
 - **Service checks.** A check absent from a sample is neither a pass nor a
@@ -43,7 +49,9 @@ Option 2, inside the ingest transaction, with the server row locked:
   event, never as a recovery.
 - **Offline.** A background task marks a server offline after three of its
   intervals without data. It locks rows with `SKIP LOCKED`, so it never
-  overrides an ingest in progress.
+  overrides an ingest in progress. Threshold and service alerts are left as they
+  were while a server is offline. A new server's first data is recorded as a
+  `server_online` event dated at its oldest sample.
 
 ## Consequences
 
@@ -54,11 +62,14 @@ Option 2, inside the ingest transaction, with the server row locked:
 
 **Negative**
 
-- Each new sample re-reads a short window of history (the longest rule plus
-  20 samples); cheap at this scale, but proportional to batch size.
+- Each batch reads a short window of history once (the batch, the longest rule
+  and 20 more samples); evaluating checks over it costs time proportional to the
+  window and the number of checks, cheap at this scale.
 - A service failure streak separated by more than about 20 samples without that
   check is not recognised.
 - If a server's clock jumps forward and is then corrected, samples are stored
   but not evaluated until the clock passes the furthest timestamp seen — at most
   5 minutes, the backend's future-skew limit.
-- The offline check runs in the single backend process.
+- The offline check runs in every backend process. With several processes this
+  is redundant work but safe: `SKIP LOCKED` and the one-firing-alert index keep
+  each transition single.

@@ -94,7 +94,7 @@ or container restart) produces no rate rather than a negative one.
 |---|---|
 | `GET /alert-rules` | All rules |
 | `POST /alert-rules` | Create a rule (`201`); `409` if the name exists |
-| `PATCH /alert-rules/{id}` | Change any field; the whole resulting rule is validated |
+| `PATCH /alert-rules/{id}` | Change any field; the whole resulting rule is validated. Changing anything but the name resolves the rule's firing alerts ("rule changed"); later samples reopen them if they still apply |
 | `DELETE /alert-rules/{id}` | Delete a rule; its firing alerts are resolved first ("rule removed") |
 | `GET /alerts?status=firing\|resolved&server_id=` | Alerts, newest first, at most 100 |
 | `GET /events?server_id=&type=&before=` | Event log, newest first, 50 per page; pass the response's `next` as `before` for older events |
@@ -107,9 +107,12 @@ Changes need the session cookie, the `X-OpenOps-CSRF: 1` header and an allowed
 (1–100) consecutive samples past `threshold` and closes when the latest value is
 back past `clear_threshold`, which must lie on the healthy side. `server_id`
 limits a rule to one server; `mount` (disk rules only) limits it to one mount
-point, otherwise every mount is checked. An enabled server-specific rule
-replaces the global rules for the same metric and mount on that server; a
-disabled one replaces nothing. To silence a metric on one server, give it a
+point, otherwise every mount is checked. For each metric, and for each mount of
+a disk, the enabled rules of the server that cover it replace the global ones:
+a server rule for `/` replaces a global all-mounts disk rule on `/` only, and a
+server all-mounts rule replaces a global rule for `/`. A disabled server rule
+replaces nothing. A disk alert whose mount stays missing for four consecutive
+samples closes with the reason "mount no longer reported by the agent". To silence a metric on one server, give it a
 server-specific rule with a threshold it cannot reach.
 
 **Built-in alerts:** *offline* (critical) and *service check failing* (warning,
@@ -120,8 +123,11 @@ the agent". Default rules: CPU above 90 % for 3 samples, memory above 90 % for 3
 disk above 90 %. The evaluation rules are explained in
 [ADR-0009](../adr/0009-stateless-chronological-alert-evaluation.md).
 
+While a server is offline its other alerts keep the state they had.
+
 **Event types:** `alert_fired`, `alert_resolved`, `check_missing`,
-`server_offline`, `server_online`.
+`server_offline`, `server_online` (also written when a new server first
+reports, dated at its oldest sample).
 
 The OpenAPI schema is the contract (served at `/openapi.json` in development,
 disabled in production): `frontend/openapi.json` and the
