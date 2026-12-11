@@ -77,9 +77,9 @@ class SampleRepository:
 
     async def insert_batch(
         self, server_id: uuid.UUID, samples: Sequence[SampleIn], received_at: datetime
-    ) -> int:
-        """Insert new samples with their disks and checks; return how many were new."""
+    ) -> set[datetime]:
+        """Insert new samples with their disks and checks; return the timestamps stored."""
         inserted = await self.insert_samples(server_id, samples, received_at)
         await self.insert_disks(server_id, samples, inserted)
         await self.insert_checks(server_id, samples, inserted)
-        return len(inserted)
+        return inserted

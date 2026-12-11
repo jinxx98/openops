@@ -10,6 +10,7 @@ from openops.core.config import Settings
 from openops.models import Server
 from openops.repositories.samples import SampleRepository
 from openops.schemas.ingest import IngestBatch, IngestResult
+from openops.services.alerting import evaluate
 
 
 def _iso(ts: datetime) -> str:
@@ -49,7 +50,11 @@ async def ingest(
     try:
         # Lock the server row so concurrent batches update metadata one at a time.
         await session.refresh(server, with_for_update=True)
-        accepted = await SampleRepository(session).insert_batch(server.id, batch.samples, now)
+        # The frontier is last_sample_at as it was before this batch (read under the lock).
+        frontier = server.last_sample_at
+        inserted = await SampleRepository(session).insert_batch(server.id, batch.samples, now)
+        accepted = len(inserted)
+        await evaluate(session, server, sorted(inserted), frontier)
         server.last_seen_at = now
         server.status = "online"
         newest = max(batch.samples, key=lambda s: s.ts)
