@@ -7,8 +7,10 @@ stored for charts but never change alert state.
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -116,18 +118,58 @@ def _value(point: Point, metric: str, mount: str | None) -> float | None:
 
 
 def effective_rules(rules: list[AlertRule], server_id: uuid.UUID) -> list[AlertRule]:
-    """Enabled rules that apply to the server. A server-specific rule overrides the global
-    rules for the same metric and mount; a disabled server rule overrides nothing."""
-    enabled = [r for r in rules if r.enabled and r.server_id in (None, server_id)]
-    specific = {(r.metric, r.mount) for r in enabled if r.server_id == server_id}
-    return [r for r in enabled if r.server_id == server_id or (r.metric, r.mount) not in specific]
+    """Enabled rules that may apply to the server (global or its own)."""
+    return [r for r in rules if r.enabled and r.server_id in (None, server_id)]
 
 
-def _targets(rule: AlertRule, point: Point) -> list[str | None]:
-    if rule.metric != "disk_pct":
-        return [None]
-    mounts: list[str | None] = [rule.mount] if rule.mount else [*sorted(point.disks)]
-    return mounts
+def _covers(rule: AlertRule, mount: str | None) -> bool:
+    return rule.mount is None or rule.mount == mount
+
+
+def rules_for(
+    rules: list[AlertRule], server_id: uuid.UUID, metric: str, mount: str | None
+) -> list[AlertRule]:
+    """The rules that decide one metric (and, for disks, one mount) on one server.
+
+    Server-specific rules replace global rules: if any enabled rule of this server covers
+    the metric (and mount), only those apply; otherwise the global ones do. So a server rule
+    and a global rule never both fire for the same thing, whichever of them names a mount.
+    A disabled server rule overrides nothing.
+    """
+    covering = [r for r in rules if r.metric == metric and _covers(r, mount)]
+    own = [r for r in covering if r.server_id == server_id]
+    return own or [r for r in covering if r.server_id is None]
+
+
+def _targets(
+    rules: list[AlertRule], server_id: uuid.UUID, point: Point
+) -> list[tuple[AlertRule, str | None]]:
+    pairs: list[tuple[AlertRule, str | None]] = []
+    for metric in sorted({r.metric for r in rules}):
+        if metric == "disk_pct":
+            for mount in sorted(point.disks):
+                pairs += [(rule, mount) for rule in rules_for(rules, server_id, metric, mount)]
+        else:
+            pairs += [(rule, None) for rule in rules_for(rules, server_id, metric, None)]
+    return pairs
+
+
+def _absent_for(past: list[Point], reported: Callable[[Point], dict[str, Any]], name: str) -> int:
+    """Consecutive most recent samples in which a mount or check was not reported."""
+    count = 0
+    for p in reversed(past):
+        if name in reported(p):
+            break
+        count += 1
+    return count
+
+
+def _disks(point: Point) -> dict[str, float]:
+    return point.disks
+
+
+def _checks(point: Point) -> dict[str, bool]:
+    return point.checks
 
 
 def _breaches(rule: AlertRule, value: float) -> bool:
@@ -247,10 +289,13 @@ async def evaluate(
     rules = list(
         (
             await db.scalars(
-                select(AlertRule).where(
+                select(AlertRule)
+                .where(
                     AlertRule.enabled,
                     or_(AlertRule.server_id.is_(None), AlertRule.server_id == server.id),
                 )
+                # FOR SHARE: a rule being changed or deleted waits for this ingest and vice versa.
+                .with_for_update(read=True)
             )
         ).all()
     )
@@ -260,41 +305,49 @@ async def evaluate(
     position = {p.ts: i for i, p in enumerate(history)}
     book = AlertBook(db, server)
     await book.load()
-    applicable_ids = {r.id for r in applicable}
 
     for ts in pending:
         index = position[ts]
         past = history[: index + 1]  # never look at samples after this one
         point = past[-1]
 
-        for stale in [a for a in book.firing.values() if a.kind == "threshold"]:
-            if stale.rule_id not in applicable_ids:
-                await book.resolve(stale, at=ts, reason="rule no longer applies")
+        targets = _targets(applicable, server.id, point)
+        current = {(rule.id, subject) for rule, subject in targets}
 
-        for rule in applicable:
-            for subject in _targets(rule, point):
-                mount = subject if rule.metric == "disk_pct" else None
-                values = [_value(p, rule.metric, mount) for p in past[-rule.for_samples :]]
-                key = ("threshold", rule.id, subject)
-                alert = book.firing.get(key)
-                latest = values[-1] if values else None
-                if alert is not None:
-                    if latest is not None:
-                        alert.last_value = latest
-                        if _cleared(rule, latest):
-                            await book.resolve(alert, at=ts, reason="recovered")
-                elif len(values) == rule.for_samples and all(
-                    v is not None and _breaches(rule, v) for v in values
-                ):
-                    await book.open(
-                        kind="threshold",
-                        rule_id=rule.id,
-                        subject=subject,
-                        severity=rule.severity,
-                        at=ts,
-                        value=latest,
-                        description=_describe(rule, subject),
-                    )
+        for stale in [a for a in book.firing.values() if a.kind == "threshold"]:
+            if (stale.rule_id, stale.subject) in current:
+                continue
+            mount = stale.subject
+            if mount is not None and mount not in point.disks:
+                # A mount missing from the sample is neither good nor bad, like a missing
+                # check, until it has been absent long enough to count as removed.
+                if _absent_for(past, _disks, mount) >= MISSING_SAMPLES_TO_RESOLVE:
+                    await book.resolve(stale, at=ts, reason="mount no longer reported by the agent")
+                continue
+            await book.resolve(stale, at=ts, reason="rule no longer applies")
+
+        for rule, subject in targets:
+            values = [_value(p, rule.metric, subject) for p in past[-rule.for_samples :]]
+            key = ("threshold", rule.id, subject)
+            alert = book.firing.get(key)
+            latest = values[-1] if values else None
+            if alert is not None:
+                if latest is not None:
+                    alert.last_value = latest
+                    if _cleared(rule, latest):
+                        await book.resolve(alert, at=ts, reason="recovered")
+            elif len(values) == rule.for_samples and all(
+                v is not None and _breaches(rule, v) for v in values
+            ):
+                await book.open(
+                    kind="threshold",
+                    rule_id=rule.id,
+                    subject=subject,
+                    severity=rule.severity,
+                    at=ts,
+                    value=latest,
+                    description=_describe(rule, subject),
+                )
 
         await _evaluate_checks(book, past, ts)
 
@@ -324,17 +377,13 @@ async def _evaluate_checks(book: AlertBook, past: list[Point], ts: datetime) -> 
                     value=None,
                     description=f"Service check {name} failing",
                 )
-        elif alert is not None:
+        elif (
             # Absent: neither a pass nor a failure. Count consecutive absences only.
-            missing = 0
-            for p in reversed(past):
-                if name in p.checks:
-                    break
-                missing += 1
-            if missing >= MISSING_SAMPLES_TO_RESOLVE:
-                await book.resolve(
-                    alert,
-                    at=ts,
-                    reason="check no longer reported by the agent",
-                    event_type="check_missing",
-                )
+            alert is not None and _absent_for(past, _checks, name) >= MISSING_SAMPLES_TO_RESOLVE
+        ):
+            await book.resolve(
+                alert,
+                at=ts,
+                reason="check no longer reported by the agent",
+                event_type="check_missing",
+            )

@@ -106,7 +106,7 @@ async def test_fires_only_after_for_samples(
         at(2),
         95,
     )
-    assert [e.type for e in await events(sessions)] == ["alert_fired"]
+    assert [e.type for e in await events(sessions)] == ["server_online", "alert_fired"]
 
 
 async def test_hysteresis_prevents_flapping(
@@ -123,7 +123,11 @@ async def test_hysteresis_prevents_flapping(
         at(9),
         "recovered",
     )
-    assert [e.type for e in await events(sessions)] == ["alert_fired", "alert_resolved"]
+    assert [e.type for e in await events(sessions)] == [
+        "server_online",
+        "alert_fired",
+        "alert_resolved",
+    ]
 
 
 async def test_batch_samples_evaluated_only_on_their_past(
@@ -246,7 +250,11 @@ async def test_check_removed_from_config_resolves_with_distinct_reason(
     [alert] = await alerts(sessions)
     assert (alert.status, alert.resolved_at) == ("resolved", at(5))
     assert alert.resolved_reason == "check no longer reported by the agent"
-    assert [e.type for e in await events(sessions)] == ["alert_fired", "check_missing"]
+    assert [e.type for e in await events(sessions)] == [
+        "server_online",
+        "alert_fired",
+        "check_missing",
+    ]
 
 
 async def test_reappearing_check_interrupts_absence_count(
@@ -277,7 +285,7 @@ async def test_replayed_backlog_produces_historical_alert(
     await send(client, key, *backlog)
     [alert] = await alerts(sessions)
     assert (alert.status, alert.started_at, alert.resolved_at) == ("resolved", at(4), at(7))
-    assert [e.ts for e in await events(sessions)] == [at(4), at(7)]
+    assert [e.ts for e in await events(sessions) if e.type != "server_online"] == [at(4), at(7)]
 
 
 async def test_disabled_rule_never_fires(
@@ -304,3 +312,53 @@ async def test_alert_resolves_when_its_rule_no_longer_applies(
     await send(client, key, mk(3, cpu=95))
     [alert] = await alerts(sessions)
     assert (alert.status, alert.resolved_reason) == ("resolved", "rule no longer applies")
+
+
+async def test_alert_resolves_when_its_mount_disappears(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await send(client, key, mk(0, disks=(("/", 10), ("/mnt/usb", 95))))
+    await send(client, key, *(mk(1 + i) for i in range(3)))  # /mnt/usb no longer reported
+    assert (await alerts(sessions))[0].status == "firing"
+    await send(client, key, mk(4))
+    [alert] = await alerts(sessions)
+    assert (alert.status, alert.resolved_reason) == (
+        "resolved",
+        "mount no longer reported by the agent",
+    )
+
+
+async def test_server_mount_rule_overrides_global_all_mounts_rule(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    sid = await server_id(sessions)
+    await add_rule(
+        sessions, metric="disk_pct", threshold=99, clear_threshold=95, server_id=sid, mount="/data"
+    )
+    await send(client, key, mk(0, disks=(("/", 95), ("/data", 96))))
+    # "/" is covered only by the global rule; "/data" only by the server rule (not breached).
+    assert [(a.subject,) for a in await alerts(sessions)] == [("/",)]
+
+
+async def test_server_all_mounts_rule_overrides_global_mount_rule(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    sid = await server_id(sessions)
+    await add_rule(
+        sessions,
+        metric="disk_pct",
+        threshold=80,
+        clear_threshold=70,
+        mount="/data",
+        name="global data",
+    )
+    await add_rule(sessions, metric="disk_pct", threshold=99, clear_threshold=95, server_id=sid)
+    await send(client, key, mk(0, disks=(("/", 95), ("/data", 96))))
+    assert await alerts(sessions) == []
+
+
+async def test_first_contact_writes_an_event(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await send(client, key, mk(0))
+    assert [e.type for e in await events(sessions)] == ["server_online"]

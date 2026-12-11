@@ -41,43 +41,25 @@ async def _check_server(db: AsyncSession, server_id: uuid.UUID | None) -> None:
         raise UnknownServerError(server_id)
 
 
-async def create_rule(db: AsyncSession, data: RuleIn) -> AlertRule:
-    await _check_server(db, data.server_id)
-    rule = AlertRule(**data.model_dump())
-    db.add(rule)
+UNIQUE_VIOLATION = "23505"
+FOREIGN_KEY_VIOLATION = "23503"
+
+
+async def _commit(db: AsyncSession, data: RuleIn) -> None:
+    """Commit, turning constraint errors into the errors the API maps to 409 and 422."""
     try:
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        raise RuleNameTakenError(data.name) from exc
-    await db.refresh(rule)
-    return rule
+        code = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+        if code == UNIQUE_VIOLATION:
+            raise RuleNameTakenError(data.name) from exc
+        if code == FOREIGN_KEY_VIOLATION:  # the server was deleted meanwhile
+            raise UnknownServerError(data.server_id) from exc
+        raise
 
 
-async def update_rule(db: AsyncSession, rule_id: uuid.UUID, patch: RulePatch) -> AlertRule:
-    rule = await db.get(AlertRule, rule_id)
-    if rule is None:
-        raise RuleNotFoundError(rule_id)
-    current = RuleIn.model_validate(rule, from_attributes=True).model_dump()
-    # The merged rule is validated as a whole (a new threshold may conflict with the old clear).
-    merged = RuleIn.model_validate({**current, **patch.model_dump(exclude_unset=True)})
-    await _check_server(db, merged.server_id)
-    for name, value in merged.model_dump().items():
-        setattr(rule, name, value)
-    try:
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise RuleNameTakenError(merged.name) from exc
-    await db.refresh(rule)
-    return rule
-
-
-async def delete_rule(db: AsyncSession, rule_id: uuid.UUID) -> None:
-    """Resolve the rule's firing alerts (with an event) before deleting it."""
-    rule = await db.get(AlertRule, rule_id)
-    if rule is None:
-        raise RuleNotFoundError(rule_id)
+async def _resolve_rule_alerts(db: AsyncSession, rule_id: uuid.UUID, reason: str) -> None:
     now = datetime.now(UTC)
     firing = (
         await db.scalars(select(Alert).where(Alert.rule_id == rule_id, Alert.status == "firing"))
@@ -85,7 +67,48 @@ async def delete_rule(db: AsyncSession, rule_id: uuid.UUID) -> None:
     for alert in firing:
         server = await db.get(Server, alert.server_id)
         assert server is not None
-        await AlertBook(db, server).resolve(alert, at=now, reason="rule removed")
+        await AlertBook(db, server).resolve(alert, at=now, reason=reason)
+
+
+async def _locked_rule(db: AsyncSession, rule_id: uuid.UUID) -> AlertRule:
+    # FOR UPDATE waits for ingests evaluating this rule (they hold it FOR SHARE).
+    rule = await db.scalar(select(AlertRule).where(AlertRule.id == rule_id).with_for_update())
+    if rule is None:
+        raise RuleNotFoundError(rule_id)
+    return rule
+
+
+async def create_rule(db: AsyncSession, data: RuleIn) -> AlertRule:
+    await _check_server(db, data.server_id)
+    rule = AlertRule(**data.model_dump())
+    db.add(rule)
+    await _commit(db, data)
+    await db.refresh(rule)
+    return rule
+
+
+async def update_rule(db: AsyncSession, rule_id: uuid.UUID, patch: RulePatch) -> AlertRule:
+    rule = await _locked_rule(db, rule_id)
+    current = RuleIn.model_validate(rule, from_attributes=True).model_dump()
+    # The merged rule is validated as a whole (a new threshold may conflict with the old clear).
+    merged = RuleIn.model_validate({**current, **patch.model_dump(exclude_unset=True)})
+    await _check_server(db, merged.server_id)
+    changed = {k for k, v in merged.model_dump().items() if current[k] != v}
+    if changed - {"name"}:
+        # Alerts opened under the old definition no longer describe the rule: close them and
+        # let the next samples re-open them under the new one if it still applies.
+        await _resolve_rule_alerts(db, rule.id, "rule changed")
+    for name, value in merged.model_dump().items():
+        setattr(rule, name, value)
+    await _commit(db, merged)
+    await db.refresh(rule)
+    return rule
+
+
+async def delete_rule(db: AsyncSession, rule_id: uuid.UUID) -> None:
+    """Resolve the rule's firing alerts (with an event) before deleting it."""
+    rule = await _locked_rule(db, rule_id)
+    await _resolve_rule_alerts(db, rule.id, "rule removed")
     await db.delete(rule)
     await db.commit()
 

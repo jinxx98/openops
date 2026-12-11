@@ -109,7 +109,7 @@ async def test_deleting_rule_resolves_its_alert(
     [resolved] = (await admin.get("/api/v1/alerts?status=resolved")).json()
     assert resolved["resolved_reason"] == "rule removed"
     types = [e["type"] for e in (await admin.get("/api/v1/events")).json()["items"]]
-    assert types == ["alert_resolved", "alert_fired"]  # newest first
+    assert types[:2] == ["alert_resolved", "alert_fired"]  # newest first
 
 
 async def test_alerts_filtered_by_server(
@@ -163,7 +163,7 @@ async def test_events_pagination_is_stable(
         page = (await admin.get(url)).json()
         seen.extend(e["id"] for e in page["items"])
         url = f"/api/v1/events?before={page['next']}" if page["next"] else ""
-    assert len(seen) == 60 and len(set(seen)) == 60
+    assert len(seen) == 61 and len(set(seen)) == 61  # 60 alert events + first contact
     assert seen == sorted(seen, reverse=True)
 
 
@@ -173,3 +173,40 @@ async def test_events_filtered_by_type(
     await send(client, key, mk(0, disks=(("/", 95),)), mk(1))
     items = (await admin.get("/api/v1/events?type=alert_resolved")).json()["items"]
     assert [e["type"] for e in items] == ["alert_resolved"]
+
+
+async def test_patching_a_rule_resolves_its_firing_alerts(
+    admin: httpx.AsyncClient, client: httpx.AsyncClient, key: str
+) -> None:
+    rule = (await admin.post(RULES, json=NEW_RULE, headers=CSRF)).json()
+    await send(client, key, mk(0, cpu=75), mk(1, cpu=75))
+    await admin.patch(f"{RULES}/{rule['id']}", json={"enabled": False}, headers=CSRF)
+    assert (await admin.get("/api/v1/alerts?status=firing")).json() == []
+    [resolved] = (await admin.get("/api/v1/alerts?status=resolved")).json()
+    assert resolved["resolved_reason"] == "rule changed"
+
+
+async def test_rule_changes_check_origin(admin: httpx.AsyncClient) -> None:
+    response = await admin.post(
+        RULES, json=NEW_RULE, headers={**CSRF, "Origin": "https://evil.example"}
+    )
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("cursor", ["99999999999999999999_1", "1_99999999999999999999", "abc"])
+async def test_bad_cursor_is_422(admin: httpx.AsyncClient, cursor: str) -> None:
+    assert (await admin.get(f"/api/v1/events?before={cursor}")).status_code == 422
+
+
+async def test_blank_rule_name_rejected(admin: httpx.AsyncClient) -> None:
+    response = await admin.post(RULES, json={**NEW_RULE, "name": "   "}, headers=CSRF)
+    assert response.status_code == 422
+
+
+async def test_renaming_a_rule_keeps_its_alerts_firing(
+    admin: httpx.AsyncClient, client: httpx.AsyncClient, key: str
+) -> None:
+    rule = (await admin.post(RULES, json=NEW_RULE, headers=CSRF)).json()
+    await send(client, key, mk(0, cpu=75), mk(1, cpu=75))
+    await admin.patch(f"{RULES}/{rule['id']}", json={"name": "Renamed"}, headers=CSRF)
+    assert len((await admin.get("/api/v1/alerts?status=firing")).json()) == 1

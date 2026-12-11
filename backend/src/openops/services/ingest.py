@@ -11,7 +11,7 @@ from openops.models import Server
 from openops.repositories.samples import SampleRepository
 from openops.schemas.ingest import IngestBatch, IngestResult
 from openops.services.alerting import evaluate
-from openops.services.liveness import mark_online
+from openops.services.liveness import mark_online, record_first_contact
 
 
 def _iso(ts: datetime) -> str:
@@ -55,6 +55,7 @@ async def ingest(
         frontier = server.last_sample_at
         inserted = await SampleRepository(session).insert_batch(server.id, batch.samples, now)
         accepted = len(inserted)
+        record_first_contact(session, server, min(s.ts for s in batch.samples))
         await evaluate(session, server, sorted(inserted), frontier)
         server.last_seen_at = now
         await mark_online(session, server, now)

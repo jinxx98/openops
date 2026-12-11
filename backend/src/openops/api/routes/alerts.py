@@ -104,7 +104,7 @@ async def events(
     db: SessionDep,
     server_id: uuid.UUID | None = None,
     type: EventType | None = None,  # noqa: A002
-    before: str | None = Query(default=None, pattern=r"^\d{1,20}_\d{1,20}$"),
+    before: str | None = Query(default=None, pattern=r"^\d{1,16}_\d{1,18}$"),
 ) -> EventsPage:
     """Newest first, 50 per page; pass `next` as `before` for older events."""
     return await list_events(db, server_id, type, before)

@@ -60,6 +60,22 @@ async def check_offline(db: AsyncSession, now: datetime) -> int:
     return len(stale)
 
 
+def record_first_contact(db: AsyncSession, server: Server, first_sample: datetime) -> None:
+    """Called by ingest before evaluation: a new server's first data becomes an event.
+
+    It is dated at the batch's oldest sample so that it precedes any alert those samples open.
+    """
+    if server.status == "unknown":
+        db.add(
+            Event(
+                server_id=server.id,
+                ts=first_sample,
+                type="server_online",
+                message=f"{server.name} started reporting",
+            )
+        )
+
+
 async def mark_online(db: AsyncSession, server: Server, now: datetime) -> None:
     """Called by ingest under the row lock: back online, offline alert resolved."""
     was_offline = server.status == "offline"
@@ -89,12 +105,20 @@ async def mark_online(db: AsyncSession, server: Server, now: datetime) -> None:
 
 
 async def run_offline_loop(
-    check: Callable[[], Awaitable[int]], *, interval_s: float, stop: asyncio.Event
+    check: Callable[[], Awaitable[int]],
+    *,
+    interval_s: float,
+    stop: asyncio.Event,
+    timeout_s: float = 60.0,
 ) -> None:
-    """Run `check` every `interval_s` until `stop` is set. Errors are logged, not fatal."""
+    """Run `check` every `interval_s` until `stop` is set.
+
+    Errors are logged, not fatal; a check that hangs (a stuck connection or lock) is
+    cancelled after `timeout_s` so detection resumes on the next round.
+    """
     while not stop.is_set():
         try:
-            await check()
+            await asyncio.wait_for(check(), timeout=timeout_s)
         except Exception:
             log.exception("offline check failed")
         with contextlib.suppress(TimeoutError):

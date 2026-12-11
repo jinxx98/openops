@@ -52,7 +52,7 @@ async def test_server_goes_offline_after_three_intervals(
     status, alerts, events = await state(sessions)
     assert status == "offline"
     assert [(a.status, a.severity) for a in alerts] == [("firing", "critical")]
-    assert events == ["server_offline"]
+    assert events == ["server_online", "server_offline"]
 
 
 async def test_offline_alert_opened_once(
@@ -63,7 +63,7 @@ async def test_offline_alert_opened_once(
     await check(sessions)
     await check(sessions)
     _, alerts, events = await state(sessions)
-    assert len(alerts) == 1 and events == ["server_offline"]
+    assert len(alerts) == 1 and events == ["server_online", "server_offline"]
 
 
 async def test_offline_resolves_on_next_ingest(
@@ -78,7 +78,7 @@ async def test_offline_resolves_on_next_ingest(
     assert status == "online"
     assert (alert.status, alert.resolved_reason) == ("resolved", "recovered")
     assert alert.resolved_at is not None and alert.resolved_at >= before - timedelta(seconds=1)
-    assert events == ["server_offline", "server_online"]
+    assert events == ["server_online", "server_offline", "server_online"]
 
 
 async def test_interval_respected(
@@ -123,3 +123,22 @@ async def test_loop_runs_until_stopped() -> None:
     stop.set()
     await asyncio.wait_for(task, timeout=1)
     assert calls >= 3
+
+
+async def test_loop_survives_a_hung_check() -> None:
+    calls = 0
+
+    async def hung_check() -> int:
+        nonlocal calls
+        calls += 1
+        await asyncio.Event().wait()  # never returns, like a query stuck on a lock
+        return 0
+
+    stop = asyncio.Event()
+    task = asyncio.create_task(
+        run_offline_loop(hung_check, interval_s=0.01, stop=stop, timeout_s=0.02)
+    )
+    await asyncio.sleep(0.2)
+    stop.set()
+    await asyncio.wait_for(task, timeout=1)
+    assert calls >= 2

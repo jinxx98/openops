@@ -105,6 +105,9 @@ def upgrade() -> None:
     )
     op.create_index("ix_events_ts_id", "events", [sa.text("ts DESC"), sa.text("id DESC")])
     op.create_index("ix_events_server_ts", "events", ["server_id", sa.text("ts DESC")])
+    # Foreign keys with ON DELETE SET NULL: without these, deleting a rule or an alert scans.
+    op.create_index("ix_events_alert_id", "events", ["alert_id"])
+    op.create_index("ix_alerts_rule_id", "alerts", ["rule_id"])
     op.bulk_insert(
         rules,
         [
