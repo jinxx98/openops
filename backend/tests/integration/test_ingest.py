@@ -231,3 +231,22 @@ async def test_no_transaction_left_open_after_authentication(
         server = await authenticated_server(session, f"Bearer {key}")
         assert server.name == "api-01"
         assert not session.in_transaction()
+
+
+async def test_agent_interval_is_stored(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await post(client, key, [{**sample(recent(30)), "interval_s": 60}])
+    assert (await stored_server(sessions)).expected_interval_s == 60
+    older_agent = sample(recent(15))
+    del older_agent["interval_s"]  # agents before M5 do not send the field
+    await post(client, key, [older_agent])
+    assert (await stored_server(sessions)).expected_interval_s == 60
+
+
+@pytest.mark.parametrize("value", [0, 3601, 1.5])
+async def test_invalid_interval_rejected(
+    client: httpx.AsyncClient, key: str, value: object
+) -> None:
+    response = await post(client, key, [{**sample(recent(15)), "interval_s": value}])
+    assert response.status_code == 422

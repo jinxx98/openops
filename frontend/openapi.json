@@ -646,6 +646,20 @@
             ],
             "title": "Init Uptime S"
           },
+          "interval_s": {
+            "anyOf": [
+              {
+                "maximum": 3600,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Interval S"
+          },
           "mem_limit_bytes": {
             "anyOf": [
               {

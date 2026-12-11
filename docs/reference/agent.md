@@ -122,6 +122,7 @@ unit) are not detected yet. See
 | `disks` | list | One entry per mount: `mount`, `used_bytes`, `total_bytes` (from `statvfs`). |
 | `system` | object | `hostname`, `os_name` (`PRETTY_NAME` from `/etc/os-release`), `kernel`, `agent_version`. |
 | `checks` | list | Results of the configured service checks (see `openops-agent run`): `name`, `kind` (`process`, `tcp`, `http`, `systemd`), `ok`, `latency_ms` (`null` when not measured), `detail` (for example `status 503`, `connection refused`, `timed out`). Empty for `collect --once`. |
+| `interval_s` | seconds | The collection interval of `openops-agent run` (rounded up); `null` for `collect --once`. The backend uses it to decide when a server is offline. |
 | `errors` | object | Metric groups that could not be read, with the reason. Keys: `scope`, `cpu`, `memory`, `network`, `uptime`, `init_uptime`, `disk:<mount>`. The rest of the sample is still reported. |
 
 ## Example
@@ -149,6 +150,7 @@ unit) are not detected yet. See
     "agent_version": "0.1.0.dev0"
   },
   "errors": {},
+  "interval_s": 15,
   "checks": [
     { "name": "api-health", "kind": "http", "ok": true, "latency_ms": 2.4, "detail": "status 200" }
   ]

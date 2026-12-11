@@ -59,6 +59,8 @@ async def ingest(
             server.os_name = newest.system.os_name
             server.kernel = newest.system.kernel
             server.agent_version = newest.system.agent_version
+            if newest.interval_s is not None:
+                server.expected_interval_s = newest.interval_s
         await session.commit()
     except BaseException:
         await session.rollback()

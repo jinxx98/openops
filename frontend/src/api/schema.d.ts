@@ -383,6 +383,11 @@ export interface components {
             host_uptime_s: number | null;
             /** Init Uptime S */
             init_uptime_s: number | null;
+            /**
+             * Interval S
+             * @default null
+             */
+            interval_s: number | null;
             /** Mem Limit Bytes */
             mem_limit_bytes: number | null;
             /** Mem Limit Source */

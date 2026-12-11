@@ -82,6 +82,8 @@ class SampleIn(BaseModel):
     errors: dict[Text, Text]
     # Optional so samples from agents without service checks stay valid.
     checks: list[CheckIn] = Field(default_factory=list, max_length=32)
+    # Optional so samples from agents that do not report their interval stay valid.
+    interval_s: int | None = Field(default=None, ge=1, le=3600, strict=True)
 
     @field_validator("ts")
     @classmethod

@@ -50,7 +50,9 @@ class Collector:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         clk_tck: int | None = None,
         checks: Sequence[CheckConfig] = (),
+        interval_s: int | None = None,
     ) -> None:
+        self._interval_s = interval_s
         self._mounts = tuple(mounts)
         self._checks = tuple(checks)
         self._proc = proc_root
@@ -149,4 +151,5 @@ class Collector:
             system=self._system(),
             errors=errors,
             checks=tuple(run_check(check, self._proc) for check in self._checks),
+            interval_s=self._interval_s,
         )
