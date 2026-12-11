@@ -1,0 +1,175 @@
+"""Alert rule management and the read side for alerts and events."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import Select, func, select, tuple_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from openops.models import Alert, AlertRule, Event, Server
+from openops.schemas.alerts import AlertOut, EventOut, EventsPage, RuleIn, RulePatch
+from openops.services.alerting import AlertBook
+
+EVENTS_PAGE = 50
+ALERTS_LIMIT = 100
+
+
+class RuleNotFoundError(Exception):
+    pass
+
+
+class RuleNameTakenError(Exception):
+    pass
+
+
+class UnknownServerError(Exception):
+    pass
+
+
+async def list_rules(db: AsyncSession) -> list[AlertRule]:
+    rows = await db.scalars(
+        select(AlertRule).order_by(
+            AlertRule.server_id.is_not(None), AlertRule.metric, AlertRule.name
+        )
+    )
+    return list(rows.all())
+
+
+async def _check_server(db: AsyncSession, server_id: uuid.UUID | None) -> None:
+    if server_id is not None and await db.get(Server, server_id) is None:
+        raise UnknownServerError(server_id)
+
+
+async def create_rule(db: AsyncSession, data: RuleIn) -> AlertRule:
+    await _check_server(db, data.server_id)
+    rule = AlertRule(**data.model_dump())
+    db.add(rule)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise RuleNameTakenError(data.name) from exc
+    await db.refresh(rule)
+    return rule
+
+
+async def update_rule(db: AsyncSession, rule_id: uuid.UUID, patch: RulePatch) -> AlertRule:
+    rule = await db.get(AlertRule, rule_id)
+    if rule is None:
+        raise RuleNotFoundError(rule_id)
+    current = RuleIn.model_validate(rule, from_attributes=True).model_dump()
+    # The merged rule is validated as a whole (a new threshold may conflict with the old clear).
+    merged = RuleIn.model_validate({**current, **patch.model_dump(exclude_unset=True)})
+    await _check_server(db, merged.server_id)
+    for name, value in merged.model_dump().items():
+        setattr(rule, name, value)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise RuleNameTakenError(merged.name) from exc
+    await db.refresh(rule)
+    return rule
+
+
+async def delete_rule(db: AsyncSession, rule_id: uuid.UUID) -> None:
+    """Resolve the rule's firing alerts (with an event) before deleting it."""
+    rule = await db.get(AlertRule, rule_id)
+    if rule is None:
+        raise RuleNotFoundError(rule_id)
+    now = datetime.now(UTC)
+    firing = (
+        await db.scalars(select(Alert).where(Alert.rule_id == rule_id, Alert.status == "firing"))
+    ).all()
+    for alert in firing:
+        server = await db.get(Server, alert.server_id)
+        assert server is not None
+        await AlertBook(db, server).resolve(alert, at=now, reason="rule removed")
+    await db.delete(rule)
+    await db.commit()
+
+
+def _alerts_query() -> Select[Alert, str, str]:  # rule name is NULL for built-in alerts
+    return (
+        select(Alert, Server.name, AlertRule.name)
+        .join(Server, Server.id == Alert.server_id)
+        .outerjoin(AlertRule, AlertRule.id == Alert.rule_id)
+    )
+
+
+async def list_alerts(
+    db: AsyncSession, status: str | None, server_id: uuid.UUID | None
+) -> list[AlertOut]:
+    query = _alerts_query()
+    if status:
+        query = query.where(Alert.status == status)
+    if server_id:
+        query = query.where(Alert.server_id == server_id)
+    newest = Alert.resolved_at.desc() if status == "resolved" else Alert.started_at.desc()
+    rows = (await db.execute(query.order_by(newest, Alert.id).limit(ALERTS_LIMIT))).all()
+    return [
+        AlertOut(
+            **{k: getattr(alert, k) for k in AlertOut.model_fields if hasattr(alert, k)},
+            server_name=server_name,
+            rule_name=rule_name,
+        )
+        for alert, server_name, rule_name in rows
+    ]
+
+
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+MICROSECOND = timedelta(microseconds=1)
+
+
+def _cursor(event: Event) -> str:
+    """URL-safe keyset cursor: microseconds since the epoch and the event id."""
+    return f"{(event.ts - EPOCH) // MICROSECOND}_{event.id}"
+
+
+def _parse_cursor(value: str) -> tuple[datetime, int]:
+    micros, _, event_id = value.partition("_")
+    return EPOCH + int(micros) * MICROSECOND, int(event_id)
+
+
+async def list_events(
+    db: AsyncSession, server_id: uuid.UUID | None, type_: str | None, before: str | None
+) -> EventsPage:
+    query = select(Event, Server.name).outerjoin(Server, Server.id == Event.server_id)
+    if server_id:
+        query = query.where(Event.server_id == server_id)
+    if type_:
+        query = query.where(Event.type == type_)
+    if before:
+        ts, event_id = _parse_cursor(before)
+        # Keyset pagination on (ts, id): stable while new events arrive.
+        query = query.where(tuple_(Event.ts, Event.id) < tuple_(ts, event_id))
+    rows = (
+        await db.execute(query.order_by(Event.ts.desc(), Event.id.desc()).limit(EVENTS_PAGE + 1))
+    ).all()
+    page = rows[:EVENTS_PAGE]
+    items = [
+        EventOut(
+            id=e.id,
+            ts=e.ts,
+            type=e.type,
+            message=e.message,
+            server_id=e.server_id,
+            server_name=name,
+            alert_id=e.alert_id,
+        )
+        for e, name in page
+    ]
+    more = len(rows) > EVENTS_PAGE
+    return EventsPage(items=items, next=_cursor(page[-1][0]) if more and page else None)
+
+
+async def firing_counts(db: AsyncSession, server_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    if not server_ids:
+        return {}
+    rows = await db.execute(
+        select(Alert.server_id, func.count())
+        .where(Alert.status == "firing", Alert.server_id.in_(server_ids))
+        .group_by(Alert.server_id)
+    )
+    return {sid: count for sid, count in rows.all()}

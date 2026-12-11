@@ -39,6 +39,7 @@ class ServerBase(BaseModel):
 
 class ServerSummary(ServerBase):
     checks: CheckCounts
+    firing_alerts: int
 
 
 class DiskOut(BaseModel):
@@ -58,6 +59,7 @@ class CheckOut(BaseModel):
 
 class ServerDetail(ServerBase):
     check_counts: CheckCounts
+    firing_alerts: int
     checks: list[CheckOut]
     kernel: str | None
     agent_version: str | None

@@ -1,0 +1,175 @@
+from collections.abc import AsyncIterator
+from typing import Any
+
+import httpx2 as httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from openops.models import Alert, Server
+
+from ..conftest import ADMIN_PASSWORD
+from .test_alerting import mk, send
+
+pytestmark = pytest.mark.anyio
+CSRF = {"X-OpenOps-CSRF": "1"}
+RULES = "/api/v1/alert-rules"
+NEW_RULE = {
+    "name": "Busy CPU",
+    "metric": "cpu_pct",
+    "operator": ">",
+    "threshold": 70,
+    "clear_threshold": 60,
+    "for_samples": 2,
+    "severity": "warning",
+}
+
+
+@pytest.fixture
+async def admin(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="https://test") as client:
+        response = await client.post(
+            "/api/v1/auth/login", json={"username": "admin", "password": ADMIN_PASSWORD}
+        )
+        assert response.status_code == 204
+        yield client
+
+
+async def test_rules_crud(admin: httpx.AsyncClient) -> None:
+    listing = (await admin.get(RULES)).json()
+    assert {r["name"] for r in listing} == {"High CPU", "High memory", "Disk almost full"}
+    created = await admin.post(RULES, json=NEW_RULE, headers=CSRF)
+    assert created.status_code == 201
+    rule = created.json()
+    assert rule["enabled"] is True and rule["server_id"] is None
+    patched = await admin.patch(
+        f"{RULES}/{rule['id']}", json={"enabled": False, "threshold": 75}, headers=CSRF
+    )
+    assert patched.status_code == 200
+    assert (patched.json()["enabled"], patched.json()["threshold"]) == (False, 75)
+    assert (await admin.delete(f"{RULES}/{rule['id']}", headers=CSRF)).status_code == 204
+    assert len((await admin.get(RULES)).json()) == 3
+
+
+async def test_rule_changes_need_csrf_header(admin: httpx.AsyncClient) -> None:
+    assert (await admin.post(RULES, json=NEW_RULE)).status_code == 403
+
+
+async def test_rules_need_session(app: FastAPI) -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="https://test") as anonymous:
+        assert (await anonymous.get(RULES)).status_code == 401
+        assert (await anonymous.get("/api/v1/alerts")).status_code == 401
+        assert (await anonymous.get("/api/v1/events")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"clear_threshold": 80}, "clear_threshold"),  # wrong side for ">"
+        ({"metric": "cpu_pct", "mount": "/"}, "mount"),
+        ({"for_samples": 0}, "for_samples"),
+        ({"metric": "load"}, "metric"),
+        ({"threshold": "NaN"}, "threshold"),
+    ],
+)
+async def test_rule_validation(
+    admin: httpx.AsyncClient, change: dict[str, Any], field: str
+) -> None:
+    response = await admin.post(RULES, json={**NEW_RULE, **change}, headers=CSRF)
+    assert response.status_code == 422
+    assert field in response.text
+
+
+async def test_patch_is_validated_against_the_whole_rule(admin: httpx.AsyncClient) -> None:
+    rule = (await admin.post(RULES, json=NEW_RULE, headers=CSRF)).json()
+    response = await admin.patch(f"{RULES}/{rule['id']}", json={"threshold": 50}, headers=CSRF)
+    assert response.status_code == 422  # clear 60 would now be above a ">" threshold of 50
+
+
+async def test_duplicate_rule_name_is_409(admin: httpx.AsyncClient) -> None:
+    await admin.post(RULES, json=NEW_RULE, headers=CSRF)
+    assert (await admin.post(RULES, json=NEW_RULE, headers=CSRF)).status_code == 409
+
+
+async def test_deleting_rule_resolves_its_alert(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    rule = (await admin.post(RULES, json=NEW_RULE, headers=CSRF)).json()
+    await send(client, key, mk(0, cpu=75), mk(1, cpu=75))
+    [firing] = (await admin.get("/api/v1/alerts?status=firing")).json()
+    assert firing["rule_name"] == "Busy CPU" and firing["server_name"] == "api-01"
+    await admin.delete(f"{RULES}/{rule['id']}", headers=CSRF)
+    assert (await admin.get("/api/v1/alerts?status=firing")).json() == []
+    [resolved] = (await admin.get("/api/v1/alerts?status=resolved")).json()
+    assert resolved["resolved_reason"] == "rule removed"
+    types = [e["type"] for e in (await admin.get("/api/v1/events")).json()["items"]]
+    assert types == ["alert_resolved", "alert_fired"]  # newest first
+
+
+async def test_alerts_filtered_by_server(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    await send(client, key, mk(0, disks=(("/", 95),)))
+    async with sessions() as s:
+        sid = (await s.scalars(select(Server.id))).one()
+    assert len((await admin.get(f"/api/v1/alerts?server_id={sid}")).json()) == 1
+    other = "00000000-0000-0000-0000-000000000000"
+    assert (await admin.get(f"/api/v1/alerts?server_id={other}")).json() == []
+
+
+async def test_server_summary_counts_firing_alerts(
+    admin: httpx.AsyncClient, client: httpx.AsyncClient, key: str
+) -> None:
+    await send(client, key, mk(0, disks=(("/", 95), ("/data", 99))))
+    [server] = (await admin.get("/api/v1/servers")).json()
+    assert server["firing_alerts"] == 2
+    detail = (await admin.get(f"/api/v1/servers/{server['id']}")).json()
+    assert detail["firing_alerts"] == 2
+
+
+async def test_alerts_of_deleted_server_disappear(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    await send(client, key, mk(0, disks=(("/", 95),)))
+    async with sessions() as s:
+        await s.execute(delete(Server))
+        await s.commit()
+    assert (await admin.get("/api/v1/alerts")).json() == []
+    assert (await admin.get("/api/v1/events")).json()["items"] == []
+    async with sessions() as s:
+        assert (await s.scalars(select(Alert))).all() == []
+
+
+async def test_events_pagination_is_stable(
+    admin: httpx.AsyncClient, client: httpx.AsyncClient, key: str
+) -> None:
+    # 60 alternating disk alerts → 60 events (30 fired, 30 resolved).
+    await send(client, key, *(mk(i, disks=(("/", 95 if i % 2 == 0 else 10),)) for i in range(60)))
+    seen: list[int] = []
+    url = "/api/v1/events"
+    while url:
+        page = (await admin.get(url)).json()
+        seen.extend(e["id"] for e in page["items"])
+        url = f"/api/v1/events?before={page['next']}" if page["next"] else ""
+    assert len(seen) == 60 and len(set(seen)) == 60
+    assert seen == sorted(seen, reverse=True)
+
+
+async def test_events_filtered_by_type(
+    admin: httpx.AsyncClient, client: httpx.AsyncClient, key: str
+) -> None:
+    await send(client, key, mk(0, disks=(("/", 95),)), mk(1))
+    items = (await admin.get("/api/v1/events?type=alert_resolved")).json()["items"]
+    assert [e["type"] for e in items] == ["alert_resolved"]
