@@ -61,3 +61,12 @@ def test_login_body_is_size_limited() -> None:
         headers={"Content-Type": "application/json"},
     )
     assert response.status_code == 413
+
+
+def test_problem_titles_do_not_depend_on_the_python_version() -> None:
+    from openops.api.errors import problem_title
+
+    # RFC 9110 names; Python 3.12 and 3.13 disagree on 422 ("Entity" vs "Content").
+    assert problem_title(422) == "Unprocessable Content"
+    assert problem_title(413) == "Content Too Large"
+    assert problem_title(401) == "Unauthorized"
