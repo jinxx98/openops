@@ -1,0 +1,7 @@
+// Vanilla Framework base, configured to never load assets from a remote CDN.
+// Font family names are written in lowercase on purpose: Vanilla only injects its
+// CDN @font-face rules when the family string contains "Ubuntu" (case-sensitive),
+// while CSS matches font-family names case-insensitively.
+$assets-path: "/" !default;
+@import "vanilla-framework";
+@include vf-base;
