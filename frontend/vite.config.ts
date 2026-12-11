@@ -8,7 +8,7 @@ export default defineConfig({
   css: {
     preprocessorOptions: {
       scss: {
-        loadPaths: [resolve(__dirname, "node_modules/vanilla-framework/scss")],
+        loadPaths: [resolve(import.meta.dirname, "node_modules/vanilla-framework/scss")],
         quietDeps: true,
         silenceDeprecations: ["import", "global-builtin", "color-functions", "if-function"],
       },

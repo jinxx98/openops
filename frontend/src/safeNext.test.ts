@@ -10,6 +10,11 @@ test.each([
   ["javascript:alert(1)", "/"],
   ["", "/"],
   [null, "/"],
+  ["/\t/evil.example", "/"],
+  ["/\n/evil.example", "/"],
+  ["/\r/evil.example", "/"],
+  ["/ /evil.example", "/"],
+  ["/\u0000x", "/"],
 ])("safeNext(%j) is %j", (value, expected) => {
   expect(safeNext(value)).toBe(expected);
 });

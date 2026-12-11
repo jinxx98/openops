@@ -8,6 +8,7 @@ import { Overview } from "./features/servers/Overview";
 import { ServerDetailPage } from "./features/servers/ServerDetail";
 import { ServerList } from "./features/servers/ServerList";
 import { createQueryClient } from "./queryClient";
+import { ThemeProvider } from "./ThemeProvider";
 
 export function AppRoutes() {
   return (
@@ -27,10 +28,12 @@ export function AppRoutes() {
 export default function App() {
   const [client] = useState(createQueryClient);
   return (
-    <QueryClientProvider client={client}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

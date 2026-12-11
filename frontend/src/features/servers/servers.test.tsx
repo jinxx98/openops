@@ -80,3 +80,14 @@ test("the server list can be filtered by name", async () => {
   expect(screen.getByRole("link", { name: "web-01" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "api-01" })).toBeNull();
 });
+
+test("failing checks and network directions are announced in words with icons", async () => {
+  fleet();
+  renderAt("/");
+  const row = (await screen.findByRole("link", { name: "db-01" })).closest("tr")!;
+  const failing = within(row).getByText(/2 failing/);
+  expect(failing.querySelector("svg")).not.toBeNull();
+  const apiRow = screen.getByRole("link", { name: "api-01" }).closest("tr")!;
+  expect(within(apiRow).getByText("Sent", { exact: false })).toHaveClass("oo-visually-hidden");
+  expect(within(apiRow).getByText("Received", { exact: false })).toHaveClass("oo-visually-hidden");
+});

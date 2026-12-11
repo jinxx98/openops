@@ -56,6 +56,7 @@ function Facts({ server }: { server: ServerDetail }) {
 }
 
 function MetricsTab({ metrics }: { metrics: Metrics }) {
+  const stepS = metrics.step_s;
   const rows = metrics.points as unknown as Row[];
   const disks = Object.keys(metrics.disks).slice(0, 2);
   const diskRows: Row[] = [];
@@ -75,6 +76,7 @@ function MetricsTab({ metrics }: { metrics: Metrics }) {
         subtitle="% of the CPU available to this server"
         data={rows}
         series={[{ key: "cpu_pct", label: "CPU", colorToken: "--oo-series-1" }]}
+        stepS={stepS}
         unit="%"
         format={pct}
         tickFormat={pctTick}
@@ -85,6 +87,7 @@ function MetricsTab({ metrics }: { metrics: Metrics }) {
         subtitle="% of the memory limit"
         data={rows}
         series={[{ key: "mem_pct", label: "Memory", colorToken: "--oo-series-1" }]}
+        stepS={stepS}
         unit="%"
         format={pct}
         tickFormat={pctTick}
@@ -98,6 +101,7 @@ function MetricsTab({ metrics }: { metrics: Metrics }) {
           { key: "net_rx_rate", label: "Received", colorToken: "--oo-series-1" },
           { key: "net_tx_rate", label: "Sent", colorToken: "--oo-series-2" },
         ]}
+        stepS={stepS}
         unit="B/s"
         format={formatRate}
       />
@@ -110,6 +114,7 @@ function MetricsTab({ metrics }: { metrics: Metrics }) {
           label: mount,
           colorToken: i === 0 ? "--oo-series-1" : "--oo-series-2",
         }))}
+        stepS={stepS}
         unit="%"
         format={pct}
         tickFormat={pctTick}

@@ -1,8 +1,7 @@
 import { Activity, LayoutDashboard, LogOut, Moon, Server, Sun } from "lucide-react";
-import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useLogout } from "../api/queries";
-import { applyTheme, initialTheme, storeTheme, type Theme } from "../theme";
+import { useTheme } from "../themeContext";
 
 const NAV = [
   { to: "/", label: "Overview", Icon: LayoutDashboard, end: true },
@@ -10,16 +9,10 @@ const NAV = [
 ];
 
 export function Shell() {
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const { theme, toggle: toggleTheme } = useTheme();
   const logout = useLogout();
   const navigate = useNavigate();
-  const next: Theme = theme === "dark" ? "light" : "dark";
-
-  function toggleTheme() {
-    applyTheme(next);
-    storeTheme(next);
-    setTheme(next);
-  }
+  const next = theme === "dark" ? "light" : "dark";
 
   return (
     <div className="oo-shell oo-shell--sidebar">
@@ -56,13 +49,18 @@ export function Shell() {
             type="button"
             className="oo-button"
             disabled={logout.isPending}
-            onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login") })}
+            onClick={() => logout.mutate(undefined, { onSuccess: () => navigate("/login") })}
           >
             <LogOut aria-hidden="true" size={14} /> Sign out
           </button>
         </div>
       </aside>
       <main id="main" className="oo-main" tabIndex={-1}>
+        {logout.error && (
+          <p role="alert" className="oo-alert oo-tone-crit">
+            Sign-out failed: {logout.error.message} You are still signed in.
+          </p>
+        )}
         <Outlet />
       </main>
     </div>

@@ -98,3 +98,33 @@ test("theme toggle switches and announces the theme", async () => {
   await userEvent.click(toggle);
   expect(document.documentElement.classList.contains("is-dark")).toBe(!before);
 });
+
+test("signing in again after the session ended returns to the requested page", async () => {
+  fakeApi({
+    "GET /api/v1/auth/me": [
+      ME["GET /api/v1/auth/me"],
+      problem(401, "Sign in to continue."),
+      ME["GET /api/v1/auth/me"],
+    ],
+    "GET /api/v1/servers": [problem(401, "Sign in to continue."), { status: 200, body: [] }],
+    "POST /api/v1/auth/login": { status: 204 },
+  });
+  renderAt("/servers");
+  await userEvent.type(await screen.findByLabelText("Username"), "admin");
+  await userEvent.type(screen.getByLabelText("Password"), "pw");
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Servers" })).toBeInTheDocument();
+  expect(screen.queryByText("Sign in to continue.")).toBeNull();
+});
+
+test("a failed sign-out keeps the user on the page and says so", async () => {
+  fakeApi({
+    ...ME,
+    "POST /api/v1/auth/logout": problem(503, "The service is unavailable."),
+    ...SERVERS,
+  });
+  renderAt("/");
+  await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Sign-out failed");
+  expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+});

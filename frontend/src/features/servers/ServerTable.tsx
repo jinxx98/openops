@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, CircleX } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { ServerSummary } from "../../api/queries";
@@ -118,13 +118,18 @@ export function ServerTable({
                       {formatRate(latest?.net_rx_rate)}
                     </span>
                     <span>
-                      <ArrowUp aria-label="Sent" size={12} /> {formatRate(latest?.net_tx_rate)}
+                      <ArrowUp aria-hidden="true" size={12} />
+                      <span className="oo-visually-hidden">Sent </span>
+                      {formatRate(latest?.net_tx_rate)}
                     </span>
                   </div>
                 </td>
                 <td>
                   {s.checks.failing > 0 ? (
-                    <span className="oo-badge oo-tone-crit">{s.checks.failing} failing</span>
+                    <span className="oo-badge oo-tone-crit">
+                      <CircleX aria-hidden="true" size={14} strokeWidth={2.25} />
+                      {s.checks.failing} failing
+                    </span>
                   ) : (
                     <span className="oo-sub">{s.checks.passing} passing</span>
                   )}

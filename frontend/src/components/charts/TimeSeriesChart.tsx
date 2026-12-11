@@ -11,14 +11,42 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useTheme } from "../../themeContext";
+import { withGaps } from "./gaps";
 import type { Row, Series } from "./types";
 
 function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const DAY_MS = 86_400_000;
+
+function timeTick(spanMs: number) {
+  const withDate = spanMs > DAY_MS;
+  return (value: number) =>
+    new Date(value).toLocaleString([], {
+      ...(withDate ? { day: "numeric", month: "short" } : {}),
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+}
+
+interface DotProps {
+  rows: Row[];
+  dataKey: string;
+  color: string;
+  cx?: number;
+  cy?: number;
+  index?: number;
+  value?: unknown;
+}
+
+/** Recharts clones this for every point; only points with no neighbours are drawn. */
+function IsolatedDot({ rows, dataKey, color, cx, cy, index = -1, value }: DotProps) {
+  const alone = rows[index - 1]?.[dataKey] == null && rows[index + 1]?.[dataKey] == null;
+  if (value == null || !alone || cx == null || cy == null) return <g />;
+  return <circle cx={cx} cy={cy} r={3} fill={color} />;
+}
 
 export interface ChartProps {
   data: Row[];
@@ -27,6 +55,8 @@ export interface ChartProps {
   format: (value: number) => string;
   domain?: [number, number];
   threshold?: { value: number; label: string };
+  /** Bucket size of the data, used to detect missing samples. */
+  stepS: number;
   /** Axis labels; defaults to `format` (values in tooltips and tables keep full precision). */
   tickFormat?: (value: number) => string;
 }
@@ -39,17 +69,25 @@ export default function TimeSeriesChart({
   domain,
   threshold,
   tickFormat,
+  stepS,
 }: ChartProps) {
+  useTheme(); // re-render with the new token colours when the theme changes
+  const rows = withGaps(data, stepS);
+  const span = rows.length > 1 ? rows[rows.length - 1].x - rows[0].x : 0;
+
   const grid = token("--oo-grid");
   const muted = token("--oo-text-muted");
   const tick = { fill: muted, fontSize: 11, fontFamily: token("--oo-font-mono") };
   return (
     <ResponsiveContainer width="100%" height={180}>
-      <LineChart data={data} margin={{ top: 8, right: 28, bottom: 0, left: 0 }}>
+      <LineChart data={rows} margin={{ top: 8, right: 28, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={grid} vertical={false} />
         <XAxis
-          dataKey="t"
-          tickFormatter={time}
+          dataKey="x"
+          type="number"
+          scale="time"
+          domain={["dataMin", "dataMax"]}
+          tickFormatter={timeTick(span)}
           tick={tick}
           tickLine={false}
           axisLine={{ stroke: grid }}
@@ -65,7 +103,7 @@ export default function TimeSeriesChart({
         />
         <Tooltip
           isAnimationActive={false}
-          labelFormatter={(label) => new Date(String(label)).toLocaleString()}
+          labelFormatter={(label) => new Date(Number(label)).toLocaleString()}
           formatter={(value) => (typeof value === "number" ? format(value) : "—")}
           contentStyle={{
             background: token("--oo-surface"),
@@ -90,7 +128,8 @@ export default function TimeSeriesChart({
             name={`${s.label} (${unit})`}
             stroke={token(s.colorToken)}
             strokeWidth={2}
-            dot={false}
+            // A lone point between gaps would be invisible as a line: show it as a dot.
+            dot={<IsolatedDot rows={rows} dataKey={s.key} color={token(s.colorToken)} />}
             connectNulls={false}
             isAnimationActive={false}
           />

@@ -57,7 +57,9 @@ export function useLogin() {
   return useMutation({
     mutationFn: (body: { username: string; password: string }) =>
       call(api.POST("/api/v1/auth/login", { body })),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["me"] }),
+    // Drop every cached result from the previous session (including its 401 errors), so
+    // the pages load fresh instead of bouncing back to sign-in.
+    onSuccess: () => client.resetQueries(),
   });
 }
 
@@ -65,6 +67,7 @@ export function useLogout() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => call(api.POST("/api/v1/auth/logout")),
-    onSettled: () => client.clear(),
+    // Only a confirmed sign-out clears the data; on failure the session is still valid.
+    onSuccess: () => client.clear(),
   });
 }

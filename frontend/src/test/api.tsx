@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 import { AppRoutes } from "../App";
 import { createQueryClient } from "../queryClient";
+import { ThemeProvider } from "../ThemeProvider";
 
 export type Reply = { status: number; body?: unknown };
 export type Routes = Record<string, Reply | Reply[]>;
@@ -44,11 +45,13 @@ export function fakeApi(routes: Routes) {
 export function renderAt(path: string) {
   const client = createQueryClient();
   return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[path]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 }
 
