@@ -41,6 +41,12 @@
           "treegrid"
         ]
       }
+    ],
+    "vitest/expect-expect": [
+      "error",
+      {
+        "assertFunctionNames": ["expect", "expectAccessible"]
+      }
     ]
   },
   "ignorePatterns": ["dist", "coverage"]
