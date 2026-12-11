@@ -11,7 +11,7 @@ import httpx2 as httpx
 import pytest
 from alembic.config import Config
 from fastapi import FastAPI
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -20,9 +20,11 @@ from openops.core.config import Settings
 from openops.core.passwords import hash_password
 from openops.db import create_engine, get_session, session_factory
 from openops.main import create_app
+from openops.models import AlertRule
+from openops.models.alerting import DEFAULT_RULES
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TABLES = "servers, metric_samples, disk_samples, service_checks, sessions"
+TABLES = "servers, metric_samples, disk_samples, service_checks, sessions, alerts, events"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -99,7 +101,8 @@ def fresh_database_url() -> Iterator[str]:
 async def engine(test_database_url: str) -> AsyncIterator[AsyncEngine]:
     eng = create_engine(test_database_url)
     async with eng.begin() as conn:
-        await conn.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"))
+        await conn.execute(text(f"TRUNCATE {TABLES}, alert_rules RESTART IDENTITY CASCADE"))
+        await conn.execute(insert(AlertRule), [dict(rule) for rule in DEFAULT_RULES])
     yield eng
     await eng.dispose()
 

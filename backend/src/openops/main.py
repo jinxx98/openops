@@ -1,5 +1,9 @@
 """Application factory for the OpenOps API."""
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Any
 
@@ -10,9 +14,11 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from openops.api.errors import Problem, install_problem_handlers, problem_responses
 from openops.api.middleware import BodySizeLimitMiddleware
 from openops.api.ratelimit import LoginRateLimiter
-from openops.api.routes import auth, health, ingest, servers
+from openops.api.routes import alerts, auth, health, ingest, servers
 from openops.core.config import Settings, get_settings
+from openops.db import create_engine, session_factory
 from openops.schemas.ingest import IngestBatch
+from openops.services.liveness import check_offline, run_offline_loop
 
 API_PREFIX = "/api/v1"
 LOGIN_MAX_BYTES = 16 * 1024  # a username and password, with room to spare
@@ -45,6 +51,33 @@ def _install_openapi(app: FastAPI) -> None:
     app.openapi = openapi  # type: ignore[method-assign]
 
 
+def _lifespan(settings: Settings):  # type: ignore[no-untyped-def]
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if settings.offline_check_s <= 0:
+            yield
+            return
+        engine = create_engine(settings.database_url)
+        sessions = session_factory(engine)
+
+        async def check() -> int:
+            async with sessions() as db:
+                return await check_offline(db, datetime.now(UTC))
+
+        stop = asyncio.Event()
+        task = asyncio.create_task(
+            run_offline_loop(check, interval_s=settings.offline_check_s, stop=stop)
+        )
+        try:
+            yield
+        finally:
+            stop.set()
+            await task
+            await engine.dispose()
+
+    return lifespan
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     production = settings.environment == "production"
@@ -54,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if production else "/docs",
         redoc_url=None,
         openapi_url=None if production else "/openapi.json",
+        lifespan=_lifespan(settings),
     )
     app.state.settings = settings
     app.state.login_limiter = LoginRateLimiter()
@@ -70,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ingest.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(servers.router, prefix=API_PREFIX)
+    app.include_router(alerts.router, prefix=API_PREFIX)
     trusted = settings.trusted_proxy_list()
     if trusted:
         # X-Forwarded-For is honoured only from these addresses (e.g. the dashboard's nginx).

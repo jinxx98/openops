@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+import math
 import os
 import signal
 import sys
@@ -61,6 +62,7 @@ def _run(args: argparse.Namespace) -> int:
         cgroup_root=args.cgroup_root,
         etc_root=args.etc_root,
         checks=config.checks,
+        interval_s=math.ceil(config.interval_s),
     )
     stop = threading.Event()
     for signum in (signal.SIGTERM, signal.SIGINT):

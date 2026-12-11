@@ -58,6 +58,8 @@ class Sample:
     system: SystemInfo
     errors: dict[str, str] = field(default_factory=dict)
     checks: tuple[CheckResult, ...] = ()
+    # Seconds between samples in `run`; the backend uses it to detect offline servers.
+    interval_s: int | None = None
 
     def __post_init__(self) -> None:
         if self.ts.tzinfo is None:

@@ -150,3 +150,9 @@ def test_collector_runs_checks(tmp_path: Path) -> None:
     )
     results = {c.name: c.ok for c in collector.collect().checks}
     assert results == {"web": True, "db": False}
+
+
+def test_collector_reports_its_interval(tmp_path: Path) -> None:
+    proc, cg, etc = host_tree(tmp_path, cgroup=UNLIMITED)
+    collector = Collector(mounts=(), proc_root=proc, cgroup_root=cg, etc_root=etc, interval_s=60)
+    assert collector.collect().interval_s == 60

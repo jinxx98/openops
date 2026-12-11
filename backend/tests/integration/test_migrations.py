@@ -12,7 +12,16 @@ from openops.db import create_engine
 
 from ..conftest import alembic_config
 
-EXPECTED = {"servers", "metric_samples", "disk_samples", "service_checks", "sessions"}
+EXPECTED = {
+    "servers",
+    "metric_samples",
+    "disk_samples",
+    "service_checks",
+    "sessions",
+    "alert_rules",
+    "alerts",
+    "events",
+}
 
 
 async def table_names(url: str) -> set[str]:
@@ -84,3 +93,18 @@ async def test_database_rejects_invalid_values(
                 text(f"INSERT INTO metric_samples ({columns}) VALUES ({values})"),
                 {"id": server_id, "ts": datetime.now(UTC)},
             )
+
+
+def test_migration_seeds_default_rules(fresh_database_url: str) -> None:
+    command.upgrade(alembic_config(fresh_database_url), "head")
+
+    async def names() -> list[str]:
+        eng = create_engine(fresh_database_url)
+        try:
+            async with eng.connect() as conn:
+                rows = await conn.execute(text("SELECT name FROM alert_rules ORDER BY name"))
+                return [r[0] for r in rows]
+        finally:
+            await eng.dispose()
+
+    assert asyncio.run(names()) == ["Disk almost full", "High CPU", "High memory"]

@@ -3,7 +3,7 @@
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,7 @@ from openops.schemas.servers import (
     ServerSummary,
     Status,
 )
+from openops.services.rules import firing_counts
 
 # Range → (duration, bucket step). Every range stays at or below 300 points.
 RANGES: dict[str, tuple[timedelta, int]] = {
@@ -32,7 +33,6 @@ RANGES: dict[str, tuple[timedelta, int]] = {
     "7d": (timedelta(days=7), 2100),
 }
 BUCKET_ORIGIN = datetime(2000, 1, 1, tzinfo=UTC)
-OFFLINE_AFTER_INTERVALS = 3
 
 
 class ServerNotFoundError(Exception):
@@ -40,14 +40,8 @@ class ServerNotFoundError(Exception):
 
 
 def derive_status(server: Server, now: datetime) -> Status:
-    """M4 rule: unknown before the first sample; offline after three missed intervals.
-
-    The stored `servers.status` column is ignored until the M5 detector maintains it.
-    """
-    if server.last_seen_at is None:
-        return "unknown"
-    limit = timedelta(seconds=OFFLINE_AFTER_INTERVALS * server.expected_interval_s)
-    return "online" if now - server.last_seen_at <= limit else "offline"
+    """The stored status, maintained by ingest and the offline detector (M5)."""
+    return cast(Status, server.status)
 
 
 def _latest(row: dict[str, Any] | None) -> LatestSample | None:
@@ -80,6 +74,7 @@ async def list_servers(db: AsyncSession, now: datetime) -> list[ServerSummary]:
     ids = [s.id for s in servers]
     repo = MetricsRepository(db)
     latest = {r["server_id"]: r for r in await repo.latest(ids)} if ids else {}
+    firing = await firing_counts(db, ids)
     checks: defaultdict[uuid.UUID, list[dict[str, Any]]] = defaultdict(list)
     for row in await repo.latest_checks(ids) if ids else []:
         checks[row["server_id"]].append(row)
@@ -93,6 +88,7 @@ async def list_servers(db: AsyncSession, now: datetime) -> list[ServerSummary]:
             last_seen_at=s.last_seen_at,
             latest=_latest(latest.get(s.id)),
             checks=_counts(checks[s.id]),
+            firing_alerts=firing.get(s.id, 0),
         )
         for s in servers
     ]
@@ -115,6 +111,7 @@ async def get_server(db: AsyncSession, server_id: uuid.UUID, now: datetime) -> S
         last_seen_at=server.last_seen_at,
         latest=_latest(latest_row),
         check_counts=_counts(checks),
+        firing_alerts=(await firing_counts(db, [server_id])).get(server_id, 0),
         checks=[CheckOut(**{k: c[k] for k in CheckOut.model_fields}) for c in checks],
         kernel=server.kernel,
         agent_version=server.agent_version,

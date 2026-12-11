@@ -4,6 +4,65 @@
  */
 
 export interface paths {
+    "/api/v1/alert-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rules */
+        get: operations["rules_api_v1_alert_rules_get"];
+        put?: never;
+        /** Add Rule */
+        post: operations["add_rule_api_v1_alert_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alert-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Rule
+         * @description Firing alerts of the rule are resolved ("rule removed") before it is deleted.
+         */
+        delete: operations["remove_rule_api_v1_alert_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Rule */
+        patch: operations["change_rule_api_v1_alert_rules__rule_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alerts
+         * @description Newest first, at most 100.
+         */
+        get: operations["alerts_api_v1_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -50,6 +109,26 @@ export interface paths {
         };
         /** Me */
         get: operations["me_api_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description Newest first, 50 per page; pass `next` as `before` for older events.
+         */
+        get: operations["events_api_v1_events_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -174,6 +253,55 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AlertOut */
+        AlertOut: {
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "threshold" | "offline" | "service";
+            /** Last Value */
+            last_value: number | null;
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Resolved Reason */
+            resolved_reason: string | null;
+            /** Rule Id */
+            rule_id: string | null;
+            /** Rule Name */
+            rule_name: string | null;
+            /**
+             * Server Id
+             * Format: uuid
+             */
+            server_id: string;
+            /** Server Name */
+            server_name: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "warning" | "critical";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "firing" | "resolved";
+            /** Subject */
+            subject: string | null;
+        };
         /** CheckCounts */
         CheckCounts: {
             /** Failing */
@@ -242,6 +370,36 @@ export interface components {
             t: string;
             /** Used Pct */
             used_pct: number | null;
+        };
+        /** EventOut */
+        EventOut: {
+            /** Alert Id */
+            alert_id: string | null;
+            /** Id */
+            id: number;
+            /** Message */
+            message: string;
+            /** Server Id */
+            server_id: string | null;
+            /** Server Name */
+            server_name: string | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "alert_fired" | "alert_resolved" | "check_missing" | "server_offline" | "server_online";
+        };
+        /** EventsPage */
+        EventsPage: {
+            /** Items */
+            items: components["schemas"]["EventOut"][];
+            /** Next */
+            next: string | null;
         };
         /** HealthResponse */
         HealthResponse: {
@@ -361,6 +519,112 @@ export interface components {
              */
             status: "ready";
         };
+        /**
+         * RuleIn
+         * @description Mirrors the database CHECK constraints so errors name the field.
+         */
+        RuleIn: {
+            /** Clear Threshold */
+            clear_threshold: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** For Samples */
+            for_samples: number;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "cpu_pct" | "mem_pct" | "disk_pct" | "net_rx_rate" | "net_tx_rate";
+            /** Mount */
+            mount?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: ">" | "<";
+            /** Server Id */
+            server_id?: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "warning" | "critical";
+            /** Threshold */
+            threshold: number;
+        };
+        /** RuleOut */
+        RuleOut: {
+            /** Clear Threshold */
+            clear_threshold: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** For Samples */
+            for_samples: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "cpu_pct" | "mem_pct" | "disk_pct" | "net_rx_rate" | "net_tx_rate";
+            /** Mount */
+            mount?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: ">" | "<";
+            /** Server Id */
+            server_id?: string | null;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "warning" | "critical";
+            /** Threshold */
+            threshold: number;
+        };
+        /** RulePatch */
+        RulePatch: {
+            /** Clear Threshold */
+            clear_threshold?: number | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** For Samples */
+            for_samples?: number | null;
+            /** Metric */
+            metric?: ("cpu_pct" | "mem_pct" | "disk_pct" | "net_rx_rate" | "net_tx_rate") | null;
+            /** Mount */
+            mount?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Operator */
+            operator?: (">" | "<") | null;
+            /** Server Id */
+            server_id?: string | null;
+            /** Severity */
+            severity?: ("warning" | "critical") | null;
+            /** Threshold */
+            threshold?: number | null;
+        };
         /** SampleIn */
         SampleIn: {
             /** Agent Uptime S */
@@ -383,6 +647,11 @@ export interface components {
             host_uptime_s: number | null;
             /** Init Uptime S */
             init_uptime_s: number | null;
+            /**
+             * Interval S
+             * @default null
+             */
+            interval_s: number | null;
             /** Mem Limit Bytes */
             mem_limit_bytes: number | null;
             /** Mem Limit Source */
@@ -416,6 +685,8 @@ export interface components {
             disks: components["schemas"]["DiskOut"][];
             /** Expected Interval S */
             expected_interval_s: number;
+            /** Firing Alerts */
+            firing_alerts: number;
             /** Host Uptime S */
             host_uptime_s: number | null;
             /** Hostname */
@@ -447,6 +718,8 @@ export interface components {
         /** ServerSummary */
         ServerSummary: {
             checks: components["schemas"]["CheckCounts"];
+            /** Firing Alerts */
+            firing_alerts: number;
             /** Hostname */
             hostname: string | null;
             /**
@@ -487,6 +760,291 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    rules_api_v1_alert_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                openops_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_rule_api_v1_alert_rules_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "x-openops-csrf"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                openops_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_rule_api_v1_alert_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "x-openops-csrf"?: string | null;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: {
+                openops_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_rule_api_v1_alert_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                origin?: string | null;
+                "x-openops-csrf"?: string | null;
+            };
+            path: {
+                rule_id: string;
+            };
+            cookie?: {
+                openops_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    alerts_api_v1_alerts_get: {
+        parameters: {
+            query?: {
+                status?: ("firing" | "resolved") | null;
+                server_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                openops_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -615,6 +1173,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    events_api_v1_events_get: {
+        parameters: {
+            query?: {
+                server_id?: string | null;
+                type?: ("alert_fired" | "alert_resolved" | "check_missing" | "server_offline" | "server_online") | null;
+                before?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                openops_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventsPage"];
                 };
             };
             /** @description Unauthorized */

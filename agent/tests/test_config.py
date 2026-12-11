@@ -164,3 +164,8 @@ def test_values_the_backend_would_reject_are_config_errors(
 ) -> None:
     with pytest.raises(ConfigError, match=field):
         load_config(write(tmp_path, AGENT + extra), {})
+
+
+def test_interval_above_one_hour_is_a_config_error(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="interval_s"):
+        load_config(write(tmp_path, AGENT + "interval_s = 3601\n"), {})

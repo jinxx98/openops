@@ -71,3 +71,8 @@ def test_sample_serialises_checks() -> None:
     assert json.loads(json.dumps(sample.to_dict()))["checks"] == [
         {"name": "web", "kind": "http", "ok": False, "latency_ms": 3.2, "detail": "status 503"}
     ]
+
+
+def test_interval_is_serialised() -> None:
+    assert make_sample(interval_s=60).to_dict()["interval_s"] == 60
+    assert make_sample().to_dict()["interval_s"] is None

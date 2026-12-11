@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     max_ingest_bytes: int = 1_048_576
     max_batch_samples: int = 500
     max_future_skew_s: int = 300
+    # Seconds between offline checks; 0 disables the background loop (tests run it directly).
+    offline_check_s: float = 15
     # Dashboard administrator (single account). Login is disabled until both are set.
     admin_user: str | None = None
     admin_password_hash: str | None = None
