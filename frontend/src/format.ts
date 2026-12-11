@@ -1,5 +1,11 @@
 /** Display formatting shared by the screens. */
 
+/** One decimal for small values, none when it would be ".0". */
+function compact(value: number, unit: number): string {
+  if (value >= 100 || unit === 0) return String(Math.round(value));
+  return value.toFixed(1).replace(/\.0$/, "");
+}
+
 export function formatRate(bytesPerSecond: number | null | undefined): string {
   if (bytesPerSecond == null) return "—";
   const units = ["B/s", "kB/s", "MB/s", "GB/s"];
@@ -9,7 +15,7 @@ export function formatRate(bytesPerSecond: number | null | undefined): string {
     value /= 1000;
     unit += 1;
   }
-  return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+  return `${compact(value, unit)} ${units[unit]}`;
 }
 
 export function formatBytes(bytes: number | null | undefined): string {
@@ -21,7 +27,7 @@ export function formatBytes(bytes: number | null | undefined): string {
     value /= 1024;
     unit += 1;
   }
-  return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+  return `${compact(value, unit)} ${units[unit]}`;
 }
 
 export function formatAge(iso: string | null | undefined, now = Date.now()): string {

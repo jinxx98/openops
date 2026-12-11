@@ -5,6 +5,7 @@ import { RequireAuth } from "./components/RequireAuth";
 import { Shell } from "./components/Shell";
 import { LoginPage } from "./features/auth/LoginPage";
 import { Overview } from "./features/servers/Overview";
+import { ServerDetailPage } from "./features/servers/ServerDetail";
 import { ServerList } from "./features/servers/ServerList";
 import { createQueryClient } from "./queryClient";
 
@@ -16,6 +17,7 @@ export function AppRoutes() {
         <Route element={<Shell />}>
           <Route index element={<Overview />} />
           <Route path="servers" element={<ServerList />} />
+          <Route path="servers/:id" element={<ServerDetailPage />} />
         </Route>
       </Route>
     </Routes>

@@ -684,3 +684,23 @@ li.oo-timeline__item {
   color: var(--oo-text-muted);
   font-size: 0.75rem;
 }
+.oo-facts {
+  list-style: none;
+}
+.oo-facts li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.oo-facts__label {
+  color: var(--oo-text-muted);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+fieldset.oo-segmented {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
