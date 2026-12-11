@@ -11,6 +11,7 @@ from openops.models import Server
 from openops.repositories.samples import SampleRepository
 from openops.schemas.ingest import IngestBatch, IngestResult
 from openops.services.alerting import evaluate
+from openops.services.liveness import mark_online
 
 
 def _iso(ts: datetime) -> str:
@@ -56,7 +57,7 @@ async def ingest(
         accepted = len(inserted)
         await evaluate(session, server, sorted(inserted), frontier)
         server.last_seen_at = now
-        server.status = "online"
+        await mark_online(session, server, now)
         newest = max(batch.samples, key=lambda s: s.ts)
         if server.last_sample_at is None or newest.ts > server.last_sample_at:
             server.last_sample_at = newest.ts

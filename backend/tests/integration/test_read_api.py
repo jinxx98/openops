@@ -10,6 +10,7 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from openops.models import Server
+from openops.services.liveness import check_offline
 from openops.services.servers import register_server
 
 from ..conftest import ADMIN_PASSWORD
@@ -59,7 +60,9 @@ async def insert_samples(
             )
         last = max(row["ts"] for row in rows)
         await s.execute(
-            update(Server).where(Server.id == server_id).values(last_seen_at=last, hostname="h")
+            update(Server)
+            .where(Server.id == server_id)
+            .values(last_seen_at=last, hostname="h", status="online")
         )
         await s.commit()
 
@@ -170,6 +173,9 @@ async def test_server_goes_offline_after_three_intervals(
     async with sessions() as s:
         await s.execute(update(Server).values(last_seen_at=now() - timedelta(seconds=46)))
         await s.commit()
+    # From M5 the status is the stored column, maintained by the offline detector.
+    async with sessions() as s:
+        await check_offline(s, datetime.now(UTC))
     assert (await admin.get(f"/api/v1/servers/{sid}")).json()["status"] == "offline"
 
 

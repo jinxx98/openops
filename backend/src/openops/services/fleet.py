@@ -3,7 +3,7 @@
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,7 +32,6 @@ RANGES: dict[str, tuple[timedelta, int]] = {
     "7d": (timedelta(days=7), 2100),
 }
 BUCKET_ORIGIN = datetime(2000, 1, 1, tzinfo=UTC)
-OFFLINE_AFTER_INTERVALS = 3
 
 
 class ServerNotFoundError(Exception):
@@ -40,14 +39,8 @@ class ServerNotFoundError(Exception):
 
 
 def derive_status(server: Server, now: datetime) -> Status:
-    """M4 rule: unknown before the first sample; offline after three missed intervals.
-
-    The stored `servers.status` column is ignored until the M5 detector maintains it.
-    """
-    if server.last_seen_at is None:
-        return "unknown"
-    limit = timedelta(seconds=OFFLINE_AFTER_INTERVALS * server.expected_interval_s)
-    return "online" if now - server.last_seen_at <= limit else "offline"
+    """The stored status, maintained by ingest and the offline detector (M5)."""
+    return cast(Status, server.status)
 
 
 def _latest(row: dict[str, Any] | None) -> LatestSample | None:

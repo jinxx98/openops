@@ -1,0 +1,125 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+import httpx2 as httpx
+import pytest
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from openops.models import Alert, Event, Server
+from openops.services.liveness import check_offline, run_offline_loop
+
+from .test_alerting import mk, send
+
+pytestmark = pytest.mark.anyio
+
+
+async def state(sessions: async_sessionmaker[AsyncSession]) -> tuple[str, list[Alert], list[str]]:
+    async with sessions() as s:
+        server = (await s.scalars(select(Server))).one()
+        alerts = list((await s.scalars(select(Alert).where(Alert.kind == "offline"))).all())
+        events = [e.type for e in (await s.scalars(select(Event).order_by(Event.id))).all()]
+    return server.status, alerts, events
+
+
+async def age(
+    sessions: async_sessionmaker[AsyncSession], seconds: float, interval: int = 15
+) -> None:
+    async with sessions() as s:
+        await s.execute(
+            update(Server).values(
+                last_seen_at=datetime.now(UTC) - timedelta(seconds=seconds),
+                expected_interval_s=interval,
+            )
+        )
+        await s.commit()
+
+
+async def check(sessions: async_sessionmaker[AsyncSession]) -> int:
+    async with sessions() as s:
+        return await check_offline(s, datetime.now(UTC))
+
+
+async def test_server_goes_offline_after_three_intervals(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await send(client, key, mk(0))
+    assert (await state(sessions))[0] == "online"
+    await age(sessions, 44)
+    assert await check(sessions) == 0
+    await age(sessions, 46)
+    assert await check(sessions) == 1
+    status, alerts, events = await state(sessions)
+    assert status == "offline"
+    assert [(a.status, a.severity) for a in alerts] == [("firing", "critical")]
+    assert events == ["server_offline"]
+
+
+async def test_offline_alert_opened_once(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await send(client, key, mk(0))
+    await age(sessions, 120)
+    await check(sessions)
+    await check(sessions)
+    _, alerts, events = await state(sessions)
+    assert len(alerts) == 1 and events == ["server_offline"]
+
+
+async def test_offline_resolves_on_next_ingest(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await send(client, key, mk(0))
+    await age(sessions, 120)
+    await check(sessions)
+    before = datetime.now(UTC)
+    await send(client, key, mk(1))
+    status, [alert], events = await state(sessions)
+    assert status == "online"
+    assert (alert.status, alert.resolved_reason) == ("resolved", "recovered")
+    assert alert.resolved_at is not None and alert.resolved_at >= before - timedelta(seconds=1)
+    assert events == ["server_offline", "server_online"]
+
+
+async def test_interval_respected(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await send(client, key, mk(0))
+    await age(sessions, 50, interval=60)
+    assert await check(sessions) == 0
+    await age(sessions, 181, interval=60)
+    assert await check(sessions) == 1
+
+
+async def test_offline_check_never_overrides_concurrent_ingest(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await send(client, key, mk(0))
+    await age(sessions, 120)  # stale: the detector would mark it offline
+    async with sessions() as ingest:
+        # An ingest in progress: it holds the server row lock and has refreshed it.
+        server = (await ingest.scalars(select(Server).with_for_update())).one()
+        server.last_seen_at = datetime.now(UTC)
+        server.status = "online"
+        await ingest.flush()
+        assert await asyncio.wait_for(check(sessions), timeout=5) == 0  # skipped, not blocked
+        await ingest.commit()
+    assert await check(sessions) == 0
+    status, alerts, _ = await state(sessions)
+    assert status == "online" and alerts == []
+
+
+async def test_loop_runs_until_stopped() -> None:
+    calls = 0
+
+    async def fake_check() -> int:
+        nonlocal calls
+        calls += 1
+        return 0
+
+    stop = asyncio.Event()
+    task = asyncio.create_task(run_offline_loop(fake_check, interval_s=0.01, stop=stop))
+    await asyncio.sleep(0.1)
+    stop.set()
+    await asyncio.wait_for(task, timeout=1)
+    assert calls >= 3

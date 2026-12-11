@@ -170,6 +170,8 @@ class AlertBook:
         at: datetime,
         value: float | None,
         description: str,
+        event_type: str = "alert_fired",
+        event_message: str | None = None,
     ) -> None:
         key = (kind, rule_id, subject)
         if key in self.firing:
@@ -205,13 +207,19 @@ class AlertBook:
                 server_id=self.server.id,
                 alert_id=alert_id,
                 ts=at,
-                type="alert_fired",
-                message=f"{self.server.name}: {description}",
+                type=event_type,
+                message=event_message or f"{self.server.name}: {description}",
             )
         )
 
     async def resolve(
-        self, alert: Alert, *, at: datetime, reason: str, event_type: str = "alert_resolved"
+        self,
+        alert: Alert,
+        *,
+        at: datetime,
+        reason: str,
+        event_type: str = "alert_resolved",
+        event_message: str | None = None,
     ) -> None:
         alert.status = "resolved"
         alert.resolved_at = at
@@ -224,7 +232,7 @@ class AlertBook:
                 alert_id=alert.id,
                 ts=at,
                 type=event_type,
-                message=f"{self.server.name}: {alert.description} — {reason}",
+                message=event_message or f"{self.server.name}: {alert.description} — {reason}",
             )
         )
 
