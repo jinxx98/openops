@@ -152,8 +152,9 @@ def load_config(path: Path | None, env: Mapping[str, str]) -> AgentConfig:
     read_timeout = _number(agent.get("read_timeout_s", 5.0), "read_timeout_s")
     if read_timeout <= 0:
         raise ConfigError("read_timeout_s must be positive")
-    if interval < 1:
-        raise ConfigError("interval_s must be at least 1 second")
+    if not 1 <= interval <= 3600:
+        # The backend accepts intervals of up to one hour; longer ones would be rejected.
+        raise ConfigError("interval_s must be between 1 and 3600 seconds")
     if buffer_size < 1:
         raise ConfigError("buffer_size must be at least 1")
     if not 1 <= batch_size <= 500:
