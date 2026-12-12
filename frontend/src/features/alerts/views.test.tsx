@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { ME, fakeApi, renderAt } from "../../test/api";
@@ -7,6 +8,14 @@ import { FLEET, METRICS, detail } from "../../test/fixtures";
 import { CPU, DISK_STALE, EVENTS, OFFLINE, SERVICE_RESOLVED } from "../../test/alerting";
 
 afterEach(() => vi.unstubAllGlobals());
+
+/** What the dashboard does when the tab regains focus: refetch every query. */
+async function refetch() {
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+}
 
 const BUSY_FLEET = FLEET.map((s) =>
   s.name === "db-01"
@@ -105,9 +114,40 @@ test("the server detail has an Alerts tab with this server's alerts", async () =
 test("an offline server explains why its alerts are unverified", async () => {
   serveDetail(detail({ status: "offline", firing_alerts: 2, stale_alerts: 1 }));
   renderAt(`/servers/${ID}`);
-  const notice = await screen.findByRole("status", { name: "Server offline" });
+  const notice = await screen.findByRole("region", { name: "Server offline" });
   expect(notice).toHaveTextContent(/stopped reporting/);
   expect(notice).toHaveTextContent(/1 open alert cannot be verified/);
+});
+
+test("going offline is announced once; a changing unverified count is not", async () => {
+  const offline = (stale: number) =>
+    detail({ status: "offline", firing_alerts: 2, stale_alerts: stale });
+  fakeApi({
+    ...ME,
+    "GET /api/v1/servers": { status: 200, body: BUSY_FLEET },
+    [`GET /api/v1/servers/${ID}`]: [detail(), offline(1), offline(2)].map((body) => ({
+      status: 200,
+      body,
+    })),
+    [`GET /api/v1/servers/${ID}/metrics`]: { status: 200, body: METRICS },
+    "GET /api/v1/alerts": { status: 200, body: [] },
+  } as never);
+  renderAt(`/servers/${ID}`);
+  const live = await screen.findByTestId("server-state-announcement");
+  expect(live.tagName).toBe("OUTPUT"); // implicit role=status, a polite live region
+  expect(live).toHaveTextContent(/^$/);
+
+  await refetch();
+  const notice = await screen.findByRole("region", { name: "Server offline" });
+  expect(notice).toHaveTextContent(/1 open alert cannot/);
+  expect(notice.closest("[role=status], [aria-live], output")).toBeNull();
+  const said = live.textContent;
+  expect(said).toBe(`${detail().name} stopped reporting.`);
+
+  await refetch();
+  await waitFor(() => expect(notice).toHaveTextContent(/2 open alerts cannot/));
+  expect(live.textContent).toBe(said);
+  expect(screen.getByTestId("server-state-announcement")).toBe(live);
 });
 
 test("overview with alerts has no serious accessibility violations", async () => {
