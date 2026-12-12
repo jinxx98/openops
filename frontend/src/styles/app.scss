@@ -59,6 +59,8 @@ $font-monospace: '"ubuntu sans mono", ui-monospace, monospace';
     --oo-warn-bg: #352812;
     --oo-crit: #ff7b7b;
     --oo-crit-bg: #3a1a1c;
+    // Text on accent or critical fills: the dark theme's fills are light.
+    --oo-on-fill: #0f1318;
   }
 }
 

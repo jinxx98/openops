@@ -1,18 +1,48 @@
-import { Activity, LayoutDashboard, LogOut, Moon, Server, Sun } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  ScrollText,
+  Server,
+  Sun,
+} from "lucide-react";
+import { useEffect } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
-import { useLogout } from "../api/queries";
+import { useLogout, useServers } from "../api/queries";
+import { NewAlertNotices } from "../features/alerts/NewAlertNotices";
 import { useTheme } from "../themeContext";
 
 const NAV = [
   { to: "/", label: "Overview", Icon: LayoutDashboard, end: true },
   { to: "/servers", label: "Servers", Icon: Server, end: false },
+  { to: "/alerts", label: "Alerts", Icon: Bell, end: false },
+  { to: "/events", label: "Events", Icon: ScrollText, end: false },
 ];
+
+/** Open alerts across the fleet, from the server list every view already polls. */
+function useAlertCount() {
+  const servers = useServers();
+  const list = servers.data ?? [];
+  return {
+    open: list.reduce((sum, s) => sum + s.firing_alerts, 0),
+    unverified: list.reduce((sum, s) => sum + s.stale_alerts, 0),
+  };
+}
 
 export function Shell() {
   const { theme, toggle: toggleTheme } = useTheme();
   const logout = useLogout();
   const navigate = useNavigate();
   const next = theme === "dark" ? "light" : "dark";
+  const count = useAlertCount();
+  useEffect(() => {
+    document.title = count.open ? `(${count.open}) OpenOps` : "OpenOps";
+    return () => {
+      document.title = "OpenOps";
+    };
+  }, [count.open]);
 
   return (
     <div className="oo-shell oo-shell--sidebar">
@@ -31,6 +61,17 @@ export function Shell() {
                 <NavLink to={to} end={end} className="oo-nav__link">
                   <Icon aria-hidden="true" size={16} />
                   <span>{label}</span>
+                  {to === "/alerts" && count.open > 0 && (
+                    <>
+                      <span className="oo-nav__count" aria-hidden="true">
+                        {count.open}
+                      </span>
+                      <span className="oo-visually-hidden">
+                        , {count.open} open
+                        {count.unverified ? `, ${count.unverified} unverified` : ""}
+                      </span>
+                    </>
+                  )}
                 </NavLink>
               </li>
             ))}
@@ -61,6 +102,7 @@ export function Shell() {
             Sign-out failed: {logout.error.message} You are still signed in.
           </p>
         )}
+        <NewAlertNotices />
         <Outlet />
       </main>
     </div>

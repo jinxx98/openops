@@ -98,7 +98,8 @@ async def update_rule(db: AsyncSession, rule_id: uuid.UUID, patch: RulePatch) ->
     if changed - {"name"}:
         # Alerts opened under the old definition no longer describe the rule: close them and
         # let the next samples re-open them under the new one if it still applies.
-        await _resolve_rule_alerts(db, rule.id, "rule changed")
+        reason = "rule disabled" if not merged.enabled and current["enabled"] else "rule changed"
+        await _resolve_rule_alerts(db, rule.id, reason)
     for name, value in merged.model_dump().items():
         setattr(rule, name, value)
     await _commit(db, merged)
@@ -132,9 +133,9 @@ def _stale_since() -> ScalarSelect[datetime]:
     )
 
 
-def _alerts_query() -> Select[Alert, str, str, bool, datetime]:  # rule name NULL if built-in
+def _alerts_query() -> Select[Alert, str, str, str, bool, datetime]:  # rule NULL if built-in
     return (
-        select(Alert, Server.name, AlertRule.name, _stale(), _stale_since())
+        select(Alert, Server.name, AlertRule.name, AlertRule.metric, _stale(), _stale_since())
         .join(Server, Server.id == Alert.server_id)
         .outerjoin(AlertRule, AlertRule.id == Alert.rule_id)
     )
@@ -160,10 +161,11 @@ async def list_alerts(
             **{k: getattr(alert, k) for k in AlertOut.model_fields if hasattr(alert, k)},
             server_name=server_name,
             rule_name=rule_name,
+            metric=metric,
             stale=is_stale,
             stale_since=since if is_stale else None,
         )
-        for alert, server_name, rule_name, is_stale, since in rows
+        for alert, server_name, rule_name, metric, is_stale, since in rows
     ]
 
 
@@ -171,9 +173,9 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 MICROSECOND = timedelta(microseconds=1)
 
 
-def _cursor(event: Event) -> str:
+def _cursor(at: datetime, event_id: int) -> str:
     """URL-safe keyset cursor: microseconds since the epoch and the event id."""
-    return f"{(event.ts - EPOCH) // MICROSECOND}_{event.id}"
+    return f"{(at - EPOCH) // MICROSECOND}_{event_id}"
 
 
 def _parse_cursor(value: str) -> tuple[datetime, int]:
@@ -181,22 +183,36 @@ def _parse_cursor(value: str) -> tuple[datetime, int]:
     return EPOCH + int(micros) * MICROSECOND, int(event_id)
 
 
+LATE_AFTER_INTERVALS = 3  # the same allowance as the gap rule (ADR-0009)
+
+
 async def list_events(
-    db: AsyncSession, server_id: uuid.UUID | None, type_: str | None, before: str | None
+    db: AsyncSession,
+    server_id: uuid.UUID | None,
+    type_: str | None,
+    before: str | None,
+    order: str = "occurred",
 ) -> EventsPage:
-    query = select(Event, Server.name).outerjoin(Server, Server.id == Event.server_id)
+    """Events newest first, by when they happened (`occurred`, the history) or by when the
+    backend recorded them (`recorded`: what is new, late events included)."""
+    key = Event.recorded_at if order == "recorded" else Event.ts
+    allowance = func.make_interval(
+        0, 0, 0, 0, 0, 0, LATE_AFTER_INTERVALS * func.coalesce(Server.expected_interval_s, 15)
+    )
+    late = (Event.recorded_at - Event.ts) > allowance
+    query = select(Event, Server.name, late).outerjoin(Server, Server.id == Event.server_id)
     if server_id:
         query = query.where(Event.server_id == server_id)
     if type_:
         query = query.where(Event.type == type_)
     if before:
-        ts, event_id = _parse_cursor(before)
-        # Keyset pagination on (ts, id): pages never repeat or skip what existed when the
-        # first page was read. Events recorded later with an older ts (late samples) land
-        # behind the cursor; recorded_at tells them apart.
-        query = query.where(tuple_(Event.ts, Event.id) < tuple_(ts, event_id))
+        at, event_id = _parse_cursor(before)
+        # Keyset pagination: pages never repeat or skip what existed when the first page was
+        # read. By occurrence, events recorded later with an older ts (late samples) land
+        # behind the cursor; by recording, new events always come first.
+        query = query.where(tuple_(key, Event.id) < tuple_(at, event_id))
     rows = (
-        await db.execute(query.order_by(Event.ts.desc(), Event.id.desc()).limit(EVENTS_PAGE + 1))
+        await db.execute(query.order_by(key.desc(), Event.id.desc()).limit(EVENTS_PAGE + 1))
     ).all()
     page = rows[:EVENTS_PAGE]
     items = [
@@ -206,14 +222,19 @@ async def list_events(
             type=e.type,
             message=e.message,
             recorded_at=e.recorded_at,
+            late=bool(is_late),
             server_id=e.server_id,
             server_name=name,
             alert_id=e.alert_id,
         )
-        for e, name in page
+        for e, name, is_late in page
     ]
-    more = len(rows) > EVENTS_PAGE
-    return EventsPage(items=items, next=_cursor(page[-1][0]) if more and page else None)
+    if len(rows) <= EVENTS_PAGE or not page:
+        return EventsPage(items=items, next=None)
+    last = page[-1][0]
+    return EventsPage(
+        items=items, next=_cursor(last.recorded_at if order == "recorded" else last.ts, last.id)
+    )
 
 
 async def alert_counts(

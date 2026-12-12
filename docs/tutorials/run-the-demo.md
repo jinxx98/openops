@@ -58,6 +58,20 @@ Create real load and failures with the scenarios in
 make scenario-cpu SERVER=api-01
 ```
 
+Within about a minute a notice appears in the dashboard: *CPU above 90%* on
+api-01. The **Alerts** item in the navigation and the browser tab title show
+how many alerts are open; the **Alerts** page lists them, and the alert
+resolves by itself when the load ends two minutes later. While it is open, try:
+
+```sh
+make scenario-offline SERVER=api-01   # api-01 stops reporting
+```
+
+After about 45 seconds api-01 is offline and its CPU alert is marked
+*Unverified*: it stays open, because no data is not evidence of recovery.
+`make scenario-online SERVER=api-01` brings the server back; the next samples
+decide whether the alert resolves. **Events** shows every step.
+
 ## 4. Stop
 
 ```sh

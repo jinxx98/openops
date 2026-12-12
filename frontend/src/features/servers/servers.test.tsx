@@ -18,7 +18,7 @@ test("overview tiles summarise the fleet", async () => {
   expect(online).toHaveTextContent("db-01 offline");
   expect(screen.getByRole("region", { name: "Highest CPU" })).toHaveTextContent("94%");
   expect(screen.getByRole("region", { name: "Highest CPU" })).toHaveTextContent("api-01");
-  expect(screen.getByRole("region", { name: "Failing checks" })).toHaveTextContent("2");
+  expect(screen.getByRole("region", { name: "Open alerts" })).toHaveTextContent("0");
 });
 
 test("an offline server shows no current values", async () => {

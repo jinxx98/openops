@@ -1,8 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
-import { useServers } from "../../api/queries";
+import { useAlerts, useServers } from "../../api/queries";
 import { EmptyState, ErrorState, Loading } from "../../components/States";
 import { formatAge } from "../../format";
+import { OpenAlertsPanel, RecentActivity } from "../alerts/OverviewPanels";
 import { ServerTable } from "./ServerTable";
 
 export function NoServers() {
@@ -64,7 +65,16 @@ function OverviewContent({
   const busiest = online
     .filter((s) => s.latest?.cpu_pct != null)
     .sort((a, b) => (b.latest!.cpu_pct ?? 0) - (a.latest!.cpu_pct ?? 0))[0];
-  const failing = servers.reduce((sum, s) => sum + s.checks.failing, 0);
+  const open = servers.reduce((sum, s) => sum + s.firing_alerts, 0);
+  const unverified = servers.reduce((sum, s) => sum + s.stale_alerts, 0);
+  const alerts = useAlerts({ status: "firing" });
+  const firing = (alerts.data ?? []).filter((a) => a.status === "firing");
+  const critical = firing.filter((a) => a.severity === "critical").length;
+  const breakdown = [
+    `${critical} critical`,
+    `${firing.length - critical} warning`,
+    ...(unverified ? [`${unverified} unverified`] : []),
+  ].join(" · ");
   const newest = servers
     .map((s) => s.latest?.ts)
     .filter(Boolean)
@@ -81,15 +91,18 @@ function OverviewContent({
           }
         />
         <Tile
-          label="Failing checks"
-          value={String(failing)}
+          label="Open alerts"
+          value={String(open)}
           note={
-            failing
-              ? servers
-                  .filter((s) => s.checks.failing)
-                  .map((s) => s.name)
-                  .join(", ")
-              : "all passing"
+            open === 0
+              ? "none open"
+              : !alerts.data && !alerts.error
+                ? "…"
+                : firing.length === open
+                  ? breakdown
+                  : unverified
+                    ? `${unverified} unverified`
+                    : "open now"
           }
         />
         <Tile
@@ -114,6 +127,10 @@ function OverviewContent({
         </div>
         <ServerTable servers={servers} />
       </section>
+      <div className="oo-grid-2">
+        <OpenAlertsPanel />
+        <RecentActivity />
+      </div>
     </>
   );
 }

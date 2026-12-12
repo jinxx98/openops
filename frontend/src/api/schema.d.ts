@@ -127,7 +127,9 @@ export interface paths {
         };
         /**
          * Events
-         * @description Newest first, 50 per page; pass `next` as `before` for older events.
+         * @description Newest first, 50 per page; pass `next` as `before` (with the same `order`) for older
+         *     events. `occurred` (default) orders by when events happened; `recorded` by when the
+         *     backend recorded them, so events from late samples appear among the newest.
          */
         get: operations["events_api_v1_events_get"];
         put?: never;
@@ -272,6 +274,8 @@ export interface components {
             last_value: number | null;
             /** Last Value At */
             last_value_at: string | null;
+            /** Metric */
+            metric: ("cpu_pct" | "mem_pct" | "disk_pct" | "net_rx_rate" | "net_tx_rate") | null;
             /** Resolved At */
             resolved_at: string | null;
             /** Resolved Reason */
@@ -384,6 +388,8 @@ export interface components {
             alert_id: string | null;
             /** Id */
             id: number;
+            /** Late */
+            late: boolean;
             /** Message */
             message: string;
             /**
@@ -1218,6 +1224,7 @@ export interface operations {
                 server_id?: string | null;
                 type?: ("alert_fired" | "alert_resolved" | "check_missing" | "server_offline" | "server_online") | null;
                 before?: string | null;
+                order?: "occurred" | "recorded";
             };
             header?: never;
             path?: never;

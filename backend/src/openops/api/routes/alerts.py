@@ -107,6 +107,9 @@ async def events(
     server_id: uuid.UUID | None = None,
     type: EventType | None = None,  # noqa: A002
     before: str | None = Query(default=None, pattern=r"^\d{1,16}_\d{1,18}$"),
+    order: Literal["occurred", "recorded"] = "occurred",
 ) -> EventsPage:
-    """Newest first, 50 per page; pass `next` as `before` for older events."""
-    return await list_events(db, server_id, type, before)
+    """Newest first, 50 per page; pass `next` as `before` (with the same `order`) for older
+    events. `occurred` (default) orders by when events happened; `recorded` by when the
+    backend recorded them, so events from late samples appear among the newest."""
+    return await list_events(db, server_id, type, before, order)
