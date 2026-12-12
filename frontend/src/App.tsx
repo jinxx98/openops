@@ -5,6 +5,7 @@ import { RequireAuth } from "./components/RequireAuth";
 import { Shell } from "./components/Shell";
 import { AlertsPage } from "./features/alerts/AlertsPage";
 import { LoginPage } from "./features/auth/LoginPage";
+import { EventsPage } from "./features/events/EventsPage";
 import { Overview } from "./features/servers/Overview";
 import { ServerDetailPage } from "./features/servers/ServerDetail";
 import { ServerList } from "./features/servers/ServerList";
@@ -21,6 +22,7 @@ export function AppRoutes() {
           <Route path="servers" element={<ServerList />} />
           <Route path="servers/:id" element={<ServerDetailPage />} />
           <Route path="alerts" element={<AlertsPage />} />
+          <Route path="events" element={<EventsPage />} />
         </Route>
       </Route>
     </Routes>
