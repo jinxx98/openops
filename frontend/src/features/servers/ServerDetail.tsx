@@ -15,7 +15,7 @@ import { ChecksTable } from "./ChecksTable";
 import { StatusBadge } from "../../components/StatusBadge";
 import { Tabs } from "../../components/Tabs";
 import { ServerAlerts } from "../alerts/ServerAlerts";
-import { OfflineNotice } from "./OfflineNotice";
+import { OfflineNotice, ServerStateAnnouncement } from "./OfflineNotice";
 import { formatAge, formatBytes, formatDuration, formatRate } from "../../format";
 
 const RANGES: { id: TimeRange; label: string }[] = [
@@ -189,6 +189,7 @@ export function ServerDetailPage() {
           ))}
         </fieldset>
       </header>
+      <ServerStateAnnouncement server={s} />
       {s.status === "offline" && <OfflineNotice server={s} />}
       <Facts server={s} />
       <Tabs
