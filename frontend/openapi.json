@@ -382,6 +382,10 @@
             "title": "Id",
             "type": "integer"
           },
+          "late": {
+            "title": "Late",
+            "type": "boolean"
+          },
           "message": {
             "title": "Message",
             "type": "string"
@@ -435,6 +439,7 @@
           "id",
           "ts",
           "recorded_at",
+          "late",
           "type",
           "message",
           "server_id",
@@ -2475,7 +2480,7 @@
     },
     "/api/v1/events": {
       "get": {
-        "description": "Newest first, 50 per page; pass `next` as `before` for older events.",
+        "description": "Newest first, 50 per page; pass `next` as `before` (with the same `order`) for older\nevents. `occurred` (default) orders by when events happened; `recorded` by when the\nbackend recorded them, so events from late samples appear among the newest.",
         "operationId": "events_api_v1_events_get",
         "parameters": [
           {
@@ -2533,6 +2538,20 @@
                 }
               ],
               "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "occurred",
+              "enum": [
+                "occurred",
+                "recorded"
+              ],
+              "title": "Order",
+              "type": "string"
             }
           },
           {

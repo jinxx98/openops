@@ -98,6 +98,8 @@ class EventOut(BaseModel):
     # check missing), otherwise the backend's time (reachability, rule changed or removed).
     ts: datetime
     recorded_at: datetime  # when the backend learned of it; later than ts for late samples
+    # Recorded more than three of the server's intervals after it happened (late samples).
+    late: bool
     type: EventType
     message: str
     server_id: uuid.UUID | None

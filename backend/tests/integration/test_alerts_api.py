@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2 as httpx
@@ -8,7 +8,8 @@ from fastapi import FastAPI
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from openops.models import Alert, Server
+from openops.models import Alert, Event, Server
+from openops.services.servers import register_server
 
 from ..conftest import ADMIN_PASSWORD
 from .test_alerting import at, mk, send
@@ -284,3 +285,74 @@ async def test_return_after_a_gap_keeps_an_unrecovered_alert_firing(
     [cpu] = (await admin.get("/api/v1/alerts?status=firing")).json()
     assert (cpu["kind"], cpu["stale"], cpu["last_value"]) == ("threshold", False, 85)
     assert when(cpu["last_value_at"]) == at(20)
+
+
+async def test_recorded_order_shows_a_late_event_on_the_first_page(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    async with sessions() as s:
+        _, other = await register_server(s, "web-02")
+    # 60 events on web-02, measured 20 to 5 minutes ago...
+    samples = (
+        mk(0, disks=(("/", 95 if i % 2 == 0 else 10),), secs=2400 + 15 * i) for i in range(60)
+    )
+    await send(client, other, *samples)
+    # ...then api-01 delivers a buffered backlog measured an hour ago.
+    await send(client, key, *(mk(i, cpu=95) for i in range(3)))
+    occurred = (await admin.get("/api/v1/events")).json()["items"]
+    assert not any(e["type"] == "alert_fired" and e["server_name"] == "api-01" for e in occurred)
+    recorded = (await admin.get("/api/v1/events?order=recorded")).json()["items"]
+    late = [e for e in recorded[:3] if e["type"] == "alert_fired"]
+    assert [e["server_name"] for e in late] == ["api-01"] and late[0]["late"] is True
+
+
+async def test_recorded_order_pagination_is_stable(
+    admin: httpx.AsyncClient, client: httpx.AsyncClient, key: str
+) -> None:
+    for batch in range(3):  # three receptions, so recorded_at differs between batches
+        start = 20 * batch
+        await send(
+            client,
+            key,
+            *(mk(start + i, disks=(("/", 95 if i % 2 == 0 else 10),)) for i in range(20)),
+        )
+    seen: list[tuple[str, int]] = []
+    url = "/api/v1/events?order=recorded"
+    while url:
+        page = (await admin.get(url)).json()
+        seen.extend((e["recorded_at"], e["id"]) for e in page["items"])
+        url = f"/api/v1/events?order=recorded&before={page['next']}" if page["next"] else ""
+    assert len(seen) == 61 and len(set(seen)) == 61
+    order = [(datetime.fromisoformat(r), i) for r, i in seen]
+    assert order == sorted(order, reverse=True)
+
+
+@pytest.mark.parametrize(("delay", "late"), [(0, False), (45, False), (46, True)])
+async def test_late_flag_uses_three_intervals(
+    admin: httpx.AsyncClient,
+    sessions: async_sessionmaker[AsyncSession],
+    delay: int,
+    late: bool,
+) -> None:
+    async with sessions() as s:
+        server, _ = await register_server(s, "web-03")  # interval 15 s
+        when_ = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=5)
+        s.add(
+            Event(
+                server_id=server.id,
+                ts=when_,
+                recorded_at=when_ + timedelta(seconds=delay),
+                type="alert_fired",
+                message="x",
+            )
+        )
+        await s.commit()
+    [event] = (await admin.get("/api/v1/events")).json()["items"]
+    assert event["late"] is late
+
+
+async def test_unknown_event_order_is_422(admin: httpx.AsyncClient) -> None:
+    assert (await admin.get("/api/v1/events?order=random")).status_code == 422

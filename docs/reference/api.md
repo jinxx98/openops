@@ -100,7 +100,7 @@ or the server's for older agents).
 | `PATCH /alert-rules/{id}` | Change any field; the whole resulting rule is validated. Changing anything but the name resolves the rule's firing alerts ("rule changed"); later samples reopen them if they still apply |
 | `DELETE /alert-rules/{id}` | Delete a rule; its firing alerts are resolved first ("rule removed") |
 | `GET /alerts?status=firing\|resolved&server_id=&stale=true\|false` | Alerts, newest first, at most 100 |
-| `GET /events?server_id=&type=&before=` | Event log, newest first, 50 per page; pass the response's `next` as `before` for older events |
+| `GET /events?server_id=&type=&order=occurred\|recorded&before=` | Event log, newest first, 50 per page; pass the response's `next` as `before` (same `order`) for older events. `occurred` (default) orders by when events happened, `recorded` by when the backend recorded them, so events from late samples appear among the newest |
 
 Changes need the session cookie, the `X-OpenOps-CSRF: 1` header and an allowed
 `Origin`.
@@ -140,8 +140,9 @@ reports). `ts` is when it happened: the sample's time when samples decided it
 (an alert firing or resolving, a check going missing), otherwise the backend's
 time (`server_offline`, `server_online`, a rule changed or removed).
 `recorded_at` is when the backend learned of it; it is later than `ts` for
-events decided by late samples. Such events are placed by `ts`, so they can
-appear behind a page already read.
+events decided by late samples. `late` is true when it was recorded more than
+three of the server's intervals after it happened. By `occurred` order such
+events land behind pages already read; read `order=recorded` to see what is new.
 
 The OpenAPI schema is the contract (served at `/openapi.json` in development,
 disabled in production): `frontend/openapi.json` and the
