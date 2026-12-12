@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from openops.models import Alert, Event, Server
 from openops.services.liveness import check_offline, run_offline_loop
 
-from .test_alerting import mk, send
+from .test_alerting import T0, mk, send
 
 pytestmark = pytest.mark.anyio
 
@@ -142,3 +142,23 @@ async def test_loop_survives_a_hung_check() -> None:
     stop.set()
     await asyncio.wait_for(task, timeout=1)
     assert calls >= 2
+
+
+async def test_buffered_samples_resolve_at_measurement_time(
+    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    await send(client, key, *(mk(i, cpu=95) for i in range(3)))
+    await age(sessions, 100)
+    await check(sessions)
+    before = datetime.now(UTC) - timedelta(seconds=1)
+    await send(client, key, mk(3, cpu=70), mk(4, cpu=70))  # the agent's buffer, sent late
+    async with sessions() as s:
+        found = {a.kind: a for a in (await s.scalars(select(Alert))).all()}
+        log = list((await s.scalars(select(Event).order_by(Event.id))).all())
+    assert found["threshold"].resolved_at == T0 + timedelta(seconds=45)  # measured
+    offline = found["offline"]
+    assert offline.resolved_at is not None and offline.resolved_at >= before  # received
+    resolved = next(e for e in log if e.type == "alert_resolved")
+    assert resolved.ts == T0 + timedelta(seconds=45) and resolved.recorded_at >= before
+    online = log[-1]
+    assert online.type == "server_online" and online.ts >= before

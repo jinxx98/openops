@@ -86,6 +86,7 @@ class Alert(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_reason: Mapped[str | None] = mapped_column(String(100))
     last_value: Mapped[float | None] = mapped_column(Double)
+    last_value_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     description: Mapped[str] = mapped_column(String(500))
 
 
@@ -98,5 +99,6 @@ class Event(Base):
     )
     alert_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("alerts.id", ondelete="SET NULL"))
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     type: Mapped[str] = mapped_column(String(32))
     message: Mapped[str] = mapped_column(String(500))

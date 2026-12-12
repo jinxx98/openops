@@ -4,6 +4,10 @@ Runs inside the ingest transaction, after the batch is stored and while the serv
 locked. Each new sample is evaluated against stored samples with ts <= its own ts only.
 Samples not newer than the frontier (the server's last_sample_at before this batch) are
 stored for charts but never change alert state.
+
+Two samples are contiguous when the second follows within three intervals of the first (the
+first one's interval, or the server's when the sample has none). Sequences — `for_samples`,
+service failures, absences — and network rates never span a gap.
 """
 
 import uuid
@@ -21,6 +25,7 @@ from openops.models import Alert, AlertRule, DiskSample, Event, MetricSample, Se
 SERVICE_FAILURES_TO_FIRE = 2
 MISSING_SAMPLES_TO_RESOLVE = 4
 EXTRA_HISTORY = 20  # samples of look-back beyond the longest rule, for checks and rates
+GAP_AFTER_INTERVALS = 3  # the same allowance as offline detection
 
 LABELS = {
     "cpu_pct": "CPU",
@@ -51,6 +56,8 @@ class Point:
     checks: dict[str, bool] = field(default_factory=dict)
     rx_rate: float | None = None
     tx_rate: float | None = None
+    interval_s: int | None = None
+    gap_before: bool = False  # more than three intervals after the previous stored sample
 
 
 def _rate(current: int | None, previous: int | None, seconds: float) -> float | None:
@@ -60,7 +67,7 @@ def _rate(current: int | None, previous: int | None, seconds: float) -> float | 
 
 
 async def _history(
-    db: AsyncSession, server_id: uuid.UUID, until: datetime, limit: int
+    db: AsyncSession, server_id: uuid.UUID, until: datetime, limit: int, fallback_interval: int
 ) -> list[Point]:
     rows = (
         await db.scalars(
@@ -79,6 +86,7 @@ async def _history(
             else None,
             rx=r.net_rx_bytes,
             tx=r.net_tx_bytes,
+            interval_s=r.interval_s,
         )
         for r in reversed(rows)
     ]
@@ -101,9 +109,20 @@ async def _history(
             by_ts[check.ts].checks[check.name] = check.ok
     for previous, point in zip(points, points[1:], strict=False):
         seconds = (point.ts - previous.ts).total_seconds()
-        point.rx_rate = _rate(point.rx, previous.rx, seconds)
-        point.tx_rate = _rate(point.tx, previous.tx, seconds)
+        allowed = GAP_AFTER_INTERVALS * (previous.interval_s or fallback_interval)
+        point.gap_before = seconds > allowed
+        if not point.gap_before:  # a rate over a gap would average unknown traffic
+            point.rx_rate = _rate(point.rx, previous.rx, seconds)
+            point.tx_rate = _rate(point.tx, previous.tx, seconds)
     return points
+
+
+def _run(past: list[Point]) -> list[Point]:
+    """The most recent contiguous samples: everything after the last gap."""
+    start = len(past) - 1
+    while start > 0 and not past[start].gap_before:
+        start -= 1
+    return past[start:] if past[start].gap_before else past
 
 
 def _value(point: Point, metric: str, mount: str | None) -> float | None:
@@ -155,9 +174,9 @@ def _targets(
 
 
 def _absent_for(past: list[Point], reported: Callable[[Point], dict[str, Any]], name: str) -> int:
-    """Consecutive most recent samples in which a mount or check was not reported."""
+    """Consecutive most recent contiguous samples in which a mount or check was not reported."""
     count = 0
-    for p in reversed(past):
+    for p in reversed(_run(past)):
         if name in reported(p):
             break
         count += 1
@@ -191,9 +210,11 @@ def _describe(rule: AlertRule, subject: str | None) -> str:
 class AlertBook:
     """Firing alerts of one server, kept in step with the database during evaluation."""
 
-    def __init__(self, db: AsyncSession, server: Server) -> None:
+    def __init__(self, db: AsyncSession, server: Server, recorded_at: datetime) -> None:
+        """`recorded_at`: when the backend learned of what it writes (reception time)."""
         self.db = db
         self.server = server
+        self.recorded_at = recorded_at
         self.firing: dict[tuple[str, uuid.UUID | None, str | None], Alert] = {}
 
     async def load(self) -> None:
@@ -211,6 +232,7 @@ class AlertBook:
         severity: str,
         at: datetime,
         value: float | None,
+        value_at: datetime | None,
         description: str,
         event_type: str = "alert_fired",
         event_message: str | None = None,
@@ -231,6 +253,7 @@ class AlertBook:
                 status="firing",
                 started_at=at,
                 last_value=value,
+                last_value_at=value_at,
                 description=description,
             )
             # The partial unique index allows one firing alert per problem: a conflict means
@@ -249,6 +272,7 @@ class AlertBook:
                 server_id=self.server.id,
                 alert_id=alert_id,
                 ts=at,
+                recorded_at=self.recorded_at,
                 type=event_type,
                 message=event_message or f"{self.server.name}: {description}",
             )
@@ -273,6 +297,7 @@ class AlertBook:
                 server_id=self.server.id,
                 alert_id=alert.id,
                 ts=at,
+                recorded_at=self.recorded_at,
                 type=event_type,
                 message=event_message or f"{self.server.name}: {alert.description} — {reason}",
             )
@@ -280,7 +305,11 @@ class AlertBook:
 
 
 async def evaluate(
-    db: AsyncSession, server: Server, new_timestamps: list[datetime], frontier: datetime | None
+    db: AsyncSession,
+    server: Server,
+    new_timestamps: list[datetime],
+    frontier: datetime | None,
+    received_at: datetime,
 ) -> None:
     """Evaluate the batch's new samples newer than `frontier`, oldest first."""
     pending = sorted(ts for ts in new_timestamps if frontier is None or ts > frontier)
@@ -301,9 +330,15 @@ async def evaluate(
     )
     applicable = effective_rules(rules, server.id)
     longest = max([r.for_samples for r in applicable], default=1)
-    history = await _history(db, server.id, pending[-1], len(pending) + longest + EXTRA_HISTORY)
+    history = await _history(
+        db,
+        server.id,
+        pending[-1],
+        len(pending) + longest + EXTRA_HISTORY,
+        server.expected_interval_s,
+    )
     position = {p.ts: i for i, p in enumerate(history)}
-    book = AlertBook(db, server)
+    book = AlertBook(db, server, received_at)
     await book.load()
 
     for ts in pending:
@@ -327,13 +362,14 @@ async def evaluate(
             await book.resolve(stale, at=ts, reason="rule no longer applies")
 
         for rule, subject in targets:
-            values = [_value(p, rule.metric, subject) for p in past[-rule.for_samples :]]
+            values = [_value(p, rule.metric, subject) for p in _run(past)[-rule.for_samples :]]
             key = ("threshold", rule.id, subject)
             alert = book.firing.get(key)
             latest = values[-1] if values else None
             if alert is not None:
                 if latest is not None:
                     alert.last_value = latest
+                    alert.last_value_at = ts
                     if _cleared(rule, latest):
                         await book.resolve(alert, at=ts, reason="recovered")
             elif len(values) == rule.for_samples and all(
@@ -346,6 +382,7 @@ async def evaluate(
                     severity=rule.severity,
                     at=ts,
                     value=latest,
+                    value_at=ts,
                     description=_describe(rule, subject),
                 )
 
@@ -358,9 +395,11 @@ async def _evaluate_checks(book: AlertBook, past: list[Point], ts: datetime) -> 
     }
     point = past[-1]
     for name in sorted(names):
-        reported = [p.checks[name] for p in past if name in p.checks]
+        reported = [p.checks[name] for p in _run(past) if name in p.checks]
         alert = book.firing.get(("service", None, name))
         if name in point.checks:
+            if alert is not None:
+                alert.last_value_at = ts
             if alert is not None and point.checks[name]:
                 await book.resolve(alert, at=ts, reason="recovered")
             elif (
@@ -375,6 +414,7 @@ async def _evaluate_checks(book: AlertBook, past: list[Point], ts: datetime) -> 
                     severity="warning",
                     at=ts,
                     value=None,
+                    value_at=ts,
                     description=f"Service check {name} failing",
                 )
         elif (

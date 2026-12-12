@@ -9,13 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 # Latest sample per server and its predecessor, each found with a backward index scan on
 # the primary key (server_id, ts): the cost does not grow with the stored history.
+# No rate across a gap: more than three intervals (the earlier sample's, else the server's).
 LATEST = text("""
 SELECT s.id AS server_id, cur.ts, cur.scope, cur.cpu_pct, cur.cpu_limit, cur.mem_used_bytes,
        cur.mem_limit_bytes, cur.mem_limit_source, cur.host_uptime_s, cur.init_uptime_s,
-       CASE WHEN cur.ts > prev.ts AND cur.net_rx_bytes >= prev.net_rx_bytes
+       CASE WHEN cur.ts > prev.ts AND cur.net_rx_bytes >= prev.net_rx_bytes AND NOT gap.yes
             THEN (cur.net_rx_bytes - prev.net_rx_bytes) / extract(epoch FROM cur.ts - prev.ts)
        END AS rx_rate,
-       CASE WHEN cur.ts > prev.ts AND cur.net_tx_bytes >= prev.net_tx_bytes
+       CASE WHEN cur.ts > prev.ts AND cur.net_tx_bytes >= prev.net_tx_bytes AND NOT gap.yes
             THEN (cur.net_tx_bytes - prev.net_tx_bytes) / extract(epoch FROM cur.ts - prev.ts)
        END AS tx_rate,
        (SELECT 100.0 * d.used_bytes / nullif(d.total_bytes, 0) FROM disk_samples d
@@ -25,9 +26,14 @@ CROSS JOIN LATERAL (
     SELECT * FROM metric_samples m WHERE m.server_id = s.id ORDER BY m.ts DESC LIMIT 1
 ) AS cur
 LEFT JOIN LATERAL (
-    SELECT p.ts, p.net_rx_bytes, p.net_tx_bytes FROM metric_samples p
+    SELECT p.ts, p.net_rx_bytes, p.net_tx_bytes, p.interval_s FROM metric_samples p
     WHERE p.server_id = s.id AND p.ts < cur.ts ORDER BY p.ts DESC LIMIT 1
 ) AS prev ON true
+CROSS JOIN LATERAL (
+    SELECT extract(epoch FROM cur.ts - prev.ts)
+           > 3 * coalesce(prev.interval_s, srv.expected_interval_s) AS yes
+    FROM servers srv WHERE srv.id = s.id
+) AS gap
 """)
 
 # Checks of each server's most recent check time; max(ts) per server uses the primary key.
@@ -48,13 +54,17 @@ ORDER BY d.mount
 
 # Rates are computed per raw sample (including the last sample before the range, so the first
 # point has a predecessor) and only then averaged per bucket. Negative differences (counter
-# resets), NULLs and non-positive time differences produce no rate.
+# resets), NULLs, non-positive time differences and gaps (more than three intervals of the
+# earlier sample, else of the server) produce no rate.
 SERIES = text("""
 WITH raw AS (
     SELECT ts, cpu_pct, mem_used_bytes, mem_limit_bytes, net_rx_bytes, net_tx_bytes,
            lag(ts) OVER w AS prev_ts,
            lag(net_rx_bytes) OVER w AS prev_rx,
-           lag(net_tx_bytes) OVER w AS prev_tx
+           lag(net_tx_bytes) OVER w AS prev_tx,
+           ts - lag(ts) OVER w <= make_interval(secs => 3 * coalesce(
+               lag(interval_s) OVER w,
+               (SELECT expected_interval_s FROM servers WHERE id = :sid))) AS contiguous
     FROM metric_samples
     WHERE server_id = :sid
       AND ts <= :end
@@ -64,9 +74,9 @@ WITH raw AS (
 ), rated AS (
     SELECT ts, cpu_pct,
            100.0 * mem_used_bytes / nullif(mem_limit_bytes, 0) AS mem_pct,
-           CASE WHEN ts > prev_ts AND net_rx_bytes >= prev_rx
+           CASE WHEN ts > prev_ts AND net_rx_bytes >= prev_rx AND contiguous
                 THEN (net_rx_bytes - prev_rx) / extract(epoch FROM ts - prev_ts) END AS rx_rate,
-           CASE WHEN ts > prev_ts AND net_tx_bytes >= prev_tx
+           CASE WHEN ts > prev_ts AND net_tx_bytes >= prev_tx AND contiguous
                 THEN (net_tx_bytes - prev_tx) / extract(epoch FROM ts - prev_ts) END AS tx_rate
     FROM raw
     WHERE ts >= :start

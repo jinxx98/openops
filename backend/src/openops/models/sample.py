@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     text,
 )
@@ -67,6 +68,7 @@ class MetricSample(Base):
     host_uptime_s: Mapped[float | None] = mapped_column(Double)
     init_uptime_s: Mapped[float | None] = mapped_column(Double)
     agent_uptime_s: Mapped[float] = mapped_column(Double)
+    interval_s: Mapped[int | None] = mapped_column(Integer)
     collector_errors: Mapped[dict[str, Any]] = mapped_column(
         JSONB, server_default=text("'{}'::jsonb")
     )

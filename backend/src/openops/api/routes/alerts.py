@@ -94,9 +94,11 @@ async def alerts(
     db: SessionDep,
     status: Literal["firing", "resolved"] | None = None,
     server_id: uuid.UUID | None = None,
+    stale: bool | None = None,
 ) -> list[AlertOut]:
-    """Newest first, at most 100."""
-    return await list_alerts(db, status, server_id)
+    """Newest first, at most 100. `stale=true`: only alerts of offline servers that cannot be
+    verified; `stale=false`: only the others."""
+    return await list_alerts(db, status, server_id, stale)
 
 
 @router.get("/events")

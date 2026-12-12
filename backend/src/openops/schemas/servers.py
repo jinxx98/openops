@@ -39,7 +39,8 @@ class ServerBase(BaseModel):
 
 class ServerSummary(ServerBase):
     checks: CheckCounts
-    firing_alerts: int
+    firing_alerts: int  # all open alerts, stale ones included
+    stale_alerts: int  # open alerts that cannot be verified while the server is offline
 
 
 class DiskOut(BaseModel):
@@ -60,6 +61,7 @@ class CheckOut(BaseModel):
 class ServerDetail(ServerBase):
     check_counts: CheckCounts
     firing_alerts: int
+    stale_alerts: int
     checks: list[CheckOut]
     kernel: str | None
     agent_version: str | None

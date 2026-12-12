@@ -52,7 +52,8 @@ export interface paths {
         };
         /**
          * Alerts
-         * @description Newest first, at most 100.
+         * @description Newest first, at most 100. `stale=true`: only alerts of offline servers that cannot be
+         *     verified; `stale=false`: only the others.
          */
         get: operations["alerts_api_v1_alerts_get"];
         put?: never;
@@ -269,6 +270,8 @@ export interface components {
             kind: "threshold" | "offline" | "service";
             /** Last Value */
             last_value: number | null;
+            /** Last Value At */
+            last_value_at: string | null;
             /** Resolved At */
             resolved_at: string | null;
             /** Resolved Reason */
@@ -289,6 +292,10 @@ export interface components {
              * @enum {string}
              */
             severity: "warning" | "critical";
+            /** Stale */
+            stale: boolean;
+            /** Stale Since */
+            stale_since: string | null;
             /**
              * Started At
              * Format: date-time
@@ -379,6 +386,11 @@ export interface components {
             id: number;
             /** Message */
             message: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
             /** Server Id */
             server_id: string | null;
             /** Server Name */
@@ -709,6 +721,8 @@ export interface components {
             os_name: string | null;
             /** Scope */
             scope: string | null;
+            /** Stale Alerts */
+            stale_alerts: number;
             /**
              * Status
              * @enum {string}
@@ -734,6 +748,8 @@ export interface components {
             name: string;
             /** Os Name */
             os_name: string | null;
+            /** Stale Alerts */
+            stale_alerts: number;
             /**
              * Status
              * @enum {string}
@@ -1007,6 +1023,7 @@ export interface operations {
             query?: {
                 status?: ("firing" | "resolved") | null;
                 server_id?: string | null;
+                stale?: boolean | null;
             };
             header?: never;
             path?: never;

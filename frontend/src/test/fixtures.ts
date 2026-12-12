@@ -22,6 +22,7 @@ function server(overrides: Partial<ServerSummary> & Pick<ServerSummary, "name">)
     },
     checks: { passing: 2, failing: 0 },
     firing_alerts: 0,
+    stale_alerts: 0,
     ...overrides,
   };
 }
@@ -51,6 +52,7 @@ export function detail(overrides: Partial<ServerDetail> = {}): ServerDetail {
     latest: summary.latest,
     check_counts: { passing: 1, failing: 1 },
     firing_alerts: 0,
+    stale_alerts: 0,
     checks: [
       {
         name: "api-health",
