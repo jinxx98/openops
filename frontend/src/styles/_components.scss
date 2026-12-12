@@ -882,3 +882,38 @@ fieldset.oo-segmented {
     }
   }
 }
+// Stacked panels and panel grids keep the layout gap between them.
+.oo-panel + .oo-panel,
+.oo-panel + .oo-grid-2,
+.oo-grid-2 + .oo-panel {
+  margin-top: var(--oo-gap);
+}
+// Timeline: time column clear of the dot, wide enough for "12:16" or a date.
+li.oo-timeline__item {
+  grid-template-columns: minmax(3.25rem, auto) 1fr;
+  padding-left: 1.1rem;
+}
+// The unverified note wraps as a block, icon aligned with its first line.
+.oo-unverified {
+  display: flex;
+  align-items: flex-start;
+  svg {
+    flex: none;
+    margin-top: 0.1rem;
+  }
+}
+@media (max-width: 52rem) {
+  .oo-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+// The base typography resets `html.oo-root li` padding; these lists need their own.
+html.oo-root li.oo-timeline__item {
+  padding: 0.3rem 0 0.3rem 1.1rem;
+}
+html.oo-root li.oo-list__item {
+  padding: 0.5rem 0;
+}
+.oo-grid-2 > .oo-panel {
+  margin-top: 0;
+}
