@@ -27,8 +27,9 @@ async def firing(
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "INSERT INTO alerts (id, server_id, kind, subject, severity, status, started_at, description)"
-                " VALUES (:id, :sid, :kind, :subject, 'critical', 'firing', :ts, 'x')"
+                "INSERT INTO alerts (id, server_id, kind, subject, severity, status, started_at,"
+                " last_value_at, description)"
+                " VALUES (:id, :sid, :kind, :subject, 'critical', 'firing', :ts, :ts, 'x')"
             ),
             {
                 "id": uuid.uuid4(),

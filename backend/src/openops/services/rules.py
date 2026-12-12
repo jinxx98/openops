@@ -3,9 +3,10 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Select, func, select, tuple_
+from sqlalchemy import ColumnElement, ScalarSelect, Select, and_, func, not_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from openops.models import Alert, AlertRule, Event, Server
 from openops.schemas.alerts import AlertOut, EventOut, EventsPage, RuleIn, RulePatch
@@ -67,7 +68,7 @@ async def _resolve_rule_alerts(db: AsyncSession, rule_id: uuid.UUID, reason: str
     for alert in firing:
         server = await db.get(Server, alert.server_id)
         assert server is not None
-        await AlertBook(db, server).resolve(alert, at=now, reason=reason)
+        await AlertBook(db, server, now).resolve(alert, at=now, reason=reason)
 
 
 async def _locked_rule(db: AsyncSession, rule_id: uuid.UUID) -> AlertRule:
@@ -113,22 +114,45 @@ async def delete_rule(db: AsyncSession, rule_id: uuid.UUID) -> None:
     await db.commit()
 
 
-def _alerts_query() -> Select[Alert, str, str]:  # rule name is NULL for built-in alerts
+def _stale() -> ColumnElement[bool]:
+    """A firing alert other than the offline one, on a server that is offline."""
+    return and_(Alert.status == "firing", Alert.kind != "offline", Server.status == "offline")
+
+
+def _stale_since() -> ScalarSelect[datetime]:
+    offline = aliased(Alert)
     return (
-        select(Alert, Server.name, AlertRule.name)
+        select(offline.started_at)
+        .where(
+            offline.server_id == Alert.server_id,
+            offline.kind == "offline",
+            offline.status == "firing",
+        )
+        .scalar_subquery()
+    )
+
+
+def _alerts_query() -> Select[Alert, str, str, bool, datetime]:  # rule name NULL if built-in
+    return (
+        select(Alert, Server.name, AlertRule.name, _stale(), _stale_since())
         .join(Server, Server.id == Alert.server_id)
         .outerjoin(AlertRule, AlertRule.id == Alert.rule_id)
     )
 
 
 async def list_alerts(
-    db: AsyncSession, status: str | None, server_id: uuid.UUID | None
+    db: AsyncSession,
+    status: str | None,
+    server_id: uuid.UUID | None,
+    stale: bool | None = None,
 ) -> list[AlertOut]:
     query = _alerts_query()
     if status:
         query = query.where(Alert.status == status)
     if server_id:
         query = query.where(Alert.server_id == server_id)
+    if stale is not None:
+        query = query.where(_stale() if stale else not_(_stale()))
     newest = Alert.resolved_at.desc() if status == "resolved" else Alert.started_at.desc()
     rows = (await db.execute(query.order_by(newest, Alert.id).limit(ALERTS_LIMIT))).all()
     return [
@@ -136,8 +160,10 @@ async def list_alerts(
             **{k: getattr(alert, k) for k in AlertOut.model_fields if hasattr(alert, k)},
             server_name=server_name,
             rule_name=rule_name,
+            stale=is_stale,
+            stale_since=since if is_stale else None,
         )
-        for alert, server_name, rule_name in rows
+        for alert, server_name, rule_name, is_stale, since in rows
     ]
 
 
@@ -165,7 +191,9 @@ async def list_events(
         query = query.where(Event.type == type_)
     if before:
         ts, event_id = _parse_cursor(before)
-        # Keyset pagination on (ts, id): stable while new events arrive.
+        # Keyset pagination on (ts, id): pages never repeat or skip what existed when the
+        # first page was read. Events recorded later with an older ts (late samples) land
+        # behind the cursor; recorded_at tells them apart.
         query = query.where(tuple_(Event.ts, Event.id) < tuple_(ts, event_id))
     rows = (
         await db.execute(query.order_by(Event.ts.desc(), Event.id.desc()).limit(EVENTS_PAGE + 1))
@@ -177,6 +205,7 @@ async def list_events(
             ts=e.ts,
             type=e.type,
             message=e.message,
+            recorded_at=e.recorded_at,
             server_id=e.server_id,
             server_name=name,
             alert_id=e.alert_id,
@@ -187,12 +216,16 @@ async def list_events(
     return EventsPage(items=items, next=_cursor(page[-1][0]) if more and page else None)
 
 
-async def firing_counts(db: AsyncSession, server_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+async def alert_counts(
+    db: AsyncSession, server_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[int, int]]:
+    """Open alerts per server: (all firing, of which stale)."""
     if not server_ids:
         return {}
     rows = await db.execute(
-        select(Alert.server_id, func.count())
+        select(Alert.server_id, func.count(), func.count().filter(_stale()))
+        .join(Server, Server.id == Alert.server_id)
         .where(Alert.status == "firing", Alert.server_id.in_(server_ids))
         .group_by(Alert.server_id)
     )
-    return {sid: count for sid, count in rows.all()}
+    return {sid: (firing, stale) for sid, firing, stale in rows.all()}

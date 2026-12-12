@@ -23,7 +23,7 @@ from openops.schemas.servers import (
     ServerSummary,
     Status,
 )
-from openops.services.rules import firing_counts
+from openops.services.rules import alert_counts
 
 # Range → (duration, bucket step). Every range stays at or below 300 points.
 RANGES: dict[str, tuple[timedelta, int]] = {
@@ -74,7 +74,7 @@ async def list_servers(db: AsyncSession, now: datetime) -> list[ServerSummary]:
     ids = [s.id for s in servers]
     repo = MetricsRepository(db)
     latest = {r["server_id"]: r for r in await repo.latest(ids)} if ids else {}
-    firing = await firing_counts(db, ids)
+    counts = await alert_counts(db, ids)
     checks: defaultdict[uuid.UUID, list[dict[str, Any]]] = defaultdict(list)
     for row in await repo.latest_checks(ids) if ids else []:
         checks[row["server_id"]].append(row)
@@ -88,7 +88,8 @@ async def list_servers(db: AsyncSession, now: datetime) -> list[ServerSummary]:
             last_seen_at=s.last_seen_at,
             latest=_latest(latest.get(s.id)),
             checks=_counts(checks[s.id]),
-            firing_alerts=firing.get(s.id, 0),
+            firing_alerts=counts.get(s.id, (0, 0))[0],
+            stale_alerts=counts.get(s.id, (0, 0))[1],
         )
         for s in servers
     ]
@@ -102,6 +103,7 @@ async def get_server(db: AsyncSession, server_id: uuid.UUID, now: datetime) -> S
     latest_rows = await repo.latest([server_id])
     latest_row = latest_rows[0] if latest_rows else None
     checks = await repo.latest_checks([server_id])
+    counts = (await alert_counts(db, [server_id])).get(server_id, (0, 0))
     return ServerDetail(
         id=server.id,
         name=server.name,
@@ -111,7 +113,8 @@ async def get_server(db: AsyncSession, server_id: uuid.UUID, now: datetime) -> S
         last_seen_at=server.last_seen_at,
         latest=_latest(latest_row),
         check_counts=_counts(checks),
-        firing_alerts=(await firing_counts(db, [server_id])).get(server_id, 0),
+        firing_alerts=counts[0],
+        stale_alerts=counts[1],
         checks=[CheckOut(**{k: c[k] for k in CheckOut.model_fields}) for c in checks],
         kernel=server.kernel,
         agent_version=server.agent_version,

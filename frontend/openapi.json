@@ -32,6 +32,18 @@
             ],
             "title": "Last Value"
           },
+          "last_value_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Value At"
+          },
           "resolved_at": {
             "anyOf": [
               {
@@ -95,6 +107,22 @@
             "title": "Severity",
             "type": "string"
           },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stale_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Since"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -131,6 +159,9 @@
           "resolved_at",
           "resolved_reason",
           "last_value",
+          "last_value_at",
+          "stale",
+          "stale_since",
           "server_id",
           "server_name",
           "rule_id",
@@ -355,6 +386,11 @@
             "title": "Message",
             "type": "string"
           },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
           "server_id": {
             "anyOf": [
               {
@@ -398,6 +434,7 @@
         "required": [
           "id",
           "ts",
+          "recorded_at",
           "type",
           "message",
           "server_id",
@@ -1478,6 +1515,10 @@
             ],
             "title": "Scope"
           },
+          "stale_alerts": {
+            "title": "Stale Alerts",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "unknown",
@@ -1498,6 +1539,7 @@
           "latest",
           "check_counts",
           "firing_alerts",
+          "stale_alerts",
           "checks",
           "kernel",
           "agent_version",
@@ -1572,6 +1614,10 @@
             ],
             "title": "Os Name"
           },
+          "stale_alerts": {
+            "title": "Stale Alerts",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "unknown",
@@ -1591,7 +1637,8 @@
           "last_seen_at",
           "latest",
           "checks",
-          "firing_alerts"
+          "firing_alerts",
+          "stale_alerts"
         ],
         "title": "ServerSummary",
         "type": "object"
@@ -2075,7 +2122,7 @@
     },
     "/api/v1/alerts": {
       "get": {
-        "description": "Newest first, at most 100.",
+        "description": "Newest first, at most 100. `stale=true`: only alerts of offline servers that cannot be\nverified; `stale=false`: only the others.",
         "operationId": "alerts_api_v1_alerts_get",
         "parameters": [
           {
@@ -2113,6 +2160,22 @@
                 }
               ],
               "title": "Server Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stale",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stale"
             }
           },
           {

@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Any
 
 import httpx2 as httpx
@@ -10,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from openops.models import Alert, Server
 
 from ..conftest import ADMIN_PASSWORD
-from .test_alerting import mk, send
+from .test_alerting import at, mk, send
+from .test_liveness import age, check
 
 pytestmark = pytest.mark.anyio
 CSRF = {"X-OpenOps-CSRF": "1"}
@@ -109,7 +111,8 @@ async def test_deleting_rule_resolves_its_alert(
     [resolved] = (await admin.get("/api/v1/alerts?status=resolved")).json()
     assert resolved["resolved_reason"] == "rule removed"
     types = [e["type"] for e in (await admin.get("/api/v1/events")).json()["items"]]
-    assert types[:2] == ["alert_resolved", "alert_fired"]  # newest first
+    # Newest first: deletion and first contact happen now, the alert an hour ago.
+    assert types == ["alert_resolved", "server_online", "alert_fired"]
 
 
 async def test_alerts_filtered_by_server(
@@ -157,14 +160,15 @@ async def test_events_pagination_is_stable(
 ) -> None:
     # 60 alternating disk alerts → 60 events (30 fired, 30 resolved).
     await send(client, key, *(mk(i, disks=(("/", 95 if i % 2 == 0 else 10),)) for i in range(60)))
-    seen: list[int] = []
+    seen: list[tuple[str, int]] = []
     url = "/api/v1/events"
     while url:
         page = (await admin.get(url)).json()
-        seen.extend(e["id"] for e in page["items"])
+        seen.extend((e["ts"], e["id"]) for e in page["items"])
         url = f"/api/v1/events?before={page['next']}" if page["next"] else ""
     assert len(seen) == 61 and len(set(seen)) == 61  # 60 alert events + first contact
-    assert seen == sorted(seen, reverse=True)
+    order = [(datetime.fromisoformat(ts), i) for ts, i in seen]
+    assert order == sorted(order, reverse=True)
 
 
 async def test_events_filtered_by_type(
@@ -210,3 +214,73 @@ async def test_renaming_a_rule_keeps_its_alerts_firing(
     await send(client, key, mk(0, cpu=75), mk(1, cpu=75))
     await admin.patch(f"{RULES}/{rule['id']}", json={"name": "Renamed"}, headers=CSRF)
     assert len((await admin.get("/api/v1/alerts?status=firing")).json()) == 1
+
+
+def when(value: str | None) -> datetime | None:
+    return None if value is None else datetime.fromisoformat(value)
+
+
+async def test_alerts_are_stale_while_their_server_is_offline(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    await send(client, key, *(mk(i, cpu=95) for i in range(3)))
+    await age(sessions, 100)
+    await check(sessions)
+    firing = {a["kind"]: a for a in (await admin.get("/api/v1/alerts?status=firing")).json()}
+    cpu, offline = firing["threshold"], firing["offline"]
+    assert cpu["stale"] is True and when(cpu["stale_since"]) == when(offline["started_at"])
+    assert when(cpu["last_value_at"]) == at(2)
+    assert (offline["stale"], offline["stale_since"], offline["last_value_at"]) == (
+        False,
+        None,
+        None,
+    )
+    stale = (await admin.get("/api/v1/alerts?status=firing&stale=true")).json()
+    assert [a["kind"] for a in stale] == ["threshold"]
+    fresh = (await admin.get("/api/v1/alerts?status=firing&stale=false")).json()
+    assert [a["kind"] for a in fresh] == ["offline"]
+    [server] = (await admin.get("/api/v1/servers")).json()
+    assert (server["firing_alerts"], server["stale_alerts"]) == (2, 1)
+
+
+async def test_returning_online_does_not_resolve_stale_alerts(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    await send(client, key, *(mk(i, cpu=95) for i in range(3)))
+    await age(sessions, 100)
+    await check(sessions)
+    await send(client, key, mk(3, cpu=95))
+    [cpu] = (await admin.get("/api/v1/alerts?status=firing")).json()
+    assert (cpu["kind"], cpu["stale"], cpu["stale_since"]) == ("threshold", False, None)
+    [server] = (await admin.get("/api/v1/servers")).json()
+    assert (server["firing_alerts"], server["stale_alerts"]) == (1, 0)
+
+
+async def test_events_expose_recording_time(
+    admin: httpx.AsyncClient, client: httpx.AsyncClient, key: str
+) -> None:
+    await send(client, key, *(mk(i, cpu=95) for i in range(3)))
+    items = (await admin.get("/api/v1/events")).json()["items"]
+    fired = next(e for e in items if e["type"] == "alert_fired")
+    assert when(fired["ts"]) == at(2) and datetime.fromisoformat(fired["recorded_at"]) > at(2)
+
+
+async def test_return_after_a_gap_keeps_an_unrecovered_alert_firing(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    await send(client, key, *(mk(i, cpu=95) for i in range(3)))
+    await age(sessions, 100)
+    await check(sessions)
+    await send(client, key, mk(20, cpu=85))  # below the threshold, above clear (80)
+    [cpu] = (await admin.get("/api/v1/alerts?status=firing")).json()
+    assert (cpu["kind"], cpu["stale"], cpu["last_value"]) == ("threshold", False, 85)
+    assert when(cpu["last_value_at"]) == at(20)

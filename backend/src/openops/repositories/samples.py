@@ -36,7 +36,7 @@ class SampleRepository:
                 "ts": s.ts,
                 "received_at": received_at,
                 "collector_errors": s.errors,
-                **s.model_dump(exclude={"ts", "disks", "system", "errors", "checks", "interval_s"}),
+                **s.model_dump(exclude={"ts", "disks", "system", "errors", "checks"}),
             }
             for s in samples
         ]

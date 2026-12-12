@@ -42,7 +42,7 @@ async def check_offline(db: AsyncSession, now: datetime) -> int:
     for server in stale:
         silent = int((now - server.last_seen_at).total_seconds()) if server.last_seen_at else 0
         server.status = "offline"
-        book = AlertBook(db, server)
+        book = AlertBook(db, server, now)
         await book.load()
         await book.open(
             kind="offline",
@@ -51,6 +51,7 @@ async def check_offline(db: AsyncSession, now: datetime) -> int:
             severity="critical",
             at=now,
             value=None,
+            value_at=None,
             description=f"No data received for {silent} s",
             # The status change and the alert are one fact: one event, linked to the alert.
             event_type="server_offline",
@@ -60,16 +61,15 @@ async def check_offline(db: AsyncSession, now: datetime) -> int:
     return len(stale)
 
 
-def record_first_contact(db: AsyncSession, server: Server, first_sample: datetime) -> None:
-    """Called by ingest before evaluation: a new server's first data becomes an event.
-
-    It is dated at the batch's oldest sample so that it precedes any alert those samples open.
-    """
+def record_first_contact(db: AsyncSession, server: Server, now: datetime) -> None:
+    """Called by ingest: a new server's first data becomes an event, dated at reception
+    like every other reachability event."""
     if server.status == "unknown":
         db.add(
             Event(
                 server_id=server.id,
-                ts=first_sample,
+                ts=now,
+                recorded_at=now,
                 type="server_online",
                 message=f"{server.name} started reporting",
             )
@@ -82,7 +82,7 @@ async def mark_online(db: AsyncSession, server: Server, now: datetime) -> None:
     server.status = "online"
     if not was_offline:
         return
-    book = AlertBook(db, server)
+    book = AlertBook(db, server, now)
     await book.load()
     alert = book.firing.get(("offline", None, None))
     if alert is not None:
@@ -98,6 +98,7 @@ async def mark_online(db: AsyncSession, server: Server, now: datetime) -> None:
             Event(
                 server_id=server.id,
                 ts=now,
+                recorded_at=now,
                 type="server_online",
                 message=f"{server.name} is reporting again",
             )

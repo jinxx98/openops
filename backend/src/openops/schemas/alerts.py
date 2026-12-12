@@ -75,6 +75,12 @@ class AlertOut(BaseModel):
     resolved_at: datetime | None
     resolved_reason: str | None
     last_value: float | None
+    # Measurement time of last_value (or of the check's last result); null for offline alerts.
+    last_value_at: datetime | None
+    # Firing while its server is offline: the problem can no longer be verified. Never true
+    # for the offline alert itself. stale_since is when the server was declared offline.
+    stale: bool
+    stale_since: datetime | None
     server_id: uuid.UUID
     server_name: str
     rule_id: uuid.UUID | None
@@ -88,7 +94,10 @@ EventType = Literal[
 
 class EventOut(BaseModel):
     id: int
+    # When it happened: the sample's time when samples decided it (alert fired or resolved,
+    # check missing), otherwise the backend's time (reachability, rule changed or removed).
     ts: datetime
+    recorded_at: datetime  # when the backend learned of it; later than ts for late samples
     type: EventType
     message: str
     server_id: uuid.UUID | None

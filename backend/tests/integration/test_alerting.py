@@ -27,11 +27,19 @@ def mk(
     checks: dict[str, bool] | None = None,
     rx: int = 0,
     mem_pct: float = 10.0,
+    secs: int | None = None,
+    interval: int | None = 15,
 ) -> dict[str, Any]:
-    """Sample number i, 15 s apart from T0, with the given values."""
+    """Sample number i, 15 s apart from T0 (or `secs` after T0), with the given values."""
     data = documented_example()
+    if interval is None:
+        del data["interval_s"]  # an agent older than the interval field
+    else:
+        data["interval_s"] = interval
     data.update(
-        ts=(T0 + timedelta(seconds=15 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        ts=(T0 + timedelta(seconds=15 * i if secs is None else secs)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
         cpu_pct=cpu,
         mem_used_bytes=int(mem_pct * 10),
         mem_limit_bytes=1000,
@@ -106,7 +114,8 @@ async def test_fires_only_after_for_samples(
         at(2),
         95,
     )
-    assert [e.type for e in await events(sessions)] == ["server_online", "alert_fired"]
+    # Alerts are dated at measurement (an hour ago here), first contact at reception (now).
+    assert [e.type for e in await events(sessions)] == ["alert_fired", "server_online"]
 
 
 async def test_hysteresis_prevents_flapping(
@@ -124,9 +133,9 @@ async def test_hysteresis_prevents_flapping(
         "recovered",
     )
     assert [e.type for e in await events(sessions)] == [
-        "server_online",
         "alert_fired",
         "alert_resolved",
+        "server_online",
     ]
 
 
@@ -251,9 +260,9 @@ async def test_check_removed_from_config_resolves_with_distinct_reason(
     assert (alert.status, alert.resolved_at) == ("resolved", at(5))
     assert alert.resolved_reason == "check no longer reported by the agent"
     assert [e.type for e in await events(sessions)] == [
-        "server_online",
         "alert_fired",
         "check_missing",
+        "server_online",
     ]
 
 

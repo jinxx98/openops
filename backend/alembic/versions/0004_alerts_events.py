@@ -73,12 +73,17 @@ def upgrade() -> None:
         sa.Column("resolved_at", TZ),
         sa.Column("resolved_reason", sa.String(100)),
         sa.Column("last_value", sa.Double()),
+        # Measurement time of the last sample that reported this alert's value or check.
+        sa.Column("last_value_at", TZ),
         sa.Column("description", sa.String(500), nullable=False),
         sa.CheckConstraint("kind IN ('threshold', 'offline', 'service')", name="alert_kind_valid"),
         sa.CheckConstraint("status IN ('firing', 'resolved')", name="alert_status_valid"),
         sa.CheckConstraint("severity IN ('warning', 'critical')", name="alert_severity_valid"),
         sa.CheckConstraint(
             "(status = 'firing') = (resolved_at IS NULL)", name="alert_resolved_at_matches_status"
+        ),
+        sa.CheckConstraint(
+            "kind = 'offline' OR last_value_at IS NOT NULL", name="alert_last_value_at_required"
         ),
     )
     # One firing alert per problem (ADR-0004). NULLS NOT DISTINCT: built-in alerts have no
@@ -94,7 +99,8 @@ def upgrade() -> None:
         sa.Column("id", sa.BigInteger(), sa.Identity(), primary_key=True),
         sa.Column("server_id", sa.Uuid(), sa.ForeignKey("servers.id", ondelete="CASCADE")),
         sa.Column("alert_id", sa.Uuid(), sa.ForeignKey("alerts.id", ondelete="SET NULL")),
-        sa.Column("ts", TZ, nullable=False),
+        sa.Column("ts", TZ, nullable=False),  # when it happened (measurement or reception)
+        sa.Column("recorded_at", TZ, nullable=False),  # when the backend learned of it
         sa.Column("type", sa.String(32), nullable=False),
         sa.Column("message", sa.String(500), nullable=False),
         sa.CheckConstraint(
