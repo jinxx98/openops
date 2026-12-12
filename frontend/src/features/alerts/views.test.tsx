@@ -78,10 +78,11 @@ function serveDetail(server = detail()) {
     "GET /api/v1/servers": { status: 200, body: BUSY_FLEET },
     [`GET /api/v1/servers/${ID}`]: { status: 200, body: server },
     [`GET /api/v1/servers/${ID}/metrics`]: { status: 200, body: METRICS },
-    "GET /api/v1/alerts": [
-      { status: 200, body: [CPU] },
-      { status: 200, body: [{ ...SERVICE_RESOLVED, server_id: ID, server_name: "api-01" }] },
-    ],
+    // Each view keeps only the status it asked for, whatever the order of the requests.
+    "GET /api/v1/alerts": {
+      status: 200,
+      body: [CPU, { ...SERVICE_RESOLVED, server_id: ID, server_name: "api-01" }],
+    },
   } as never);
 }
 

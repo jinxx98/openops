@@ -8,8 +8,10 @@ import {
   Server,
   Sun,
 } from "lucide-react";
+import { useEffect } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useLogout, useServers } from "../api/queries";
+import { NewAlertNotices } from "../features/alerts/NewAlertNotices";
 import { useTheme } from "../themeContext";
 
 const NAV = [
@@ -35,6 +37,12 @@ export function Shell() {
   const navigate = useNavigate();
   const next = theme === "dark" ? "light" : "dark";
   const count = useAlertCount();
+  useEffect(() => {
+    document.title = count.open ? `(${count.open}) OpenOps` : "OpenOps";
+    return () => {
+      document.title = "OpenOps";
+    };
+  }, [count.open]);
 
   return (
     <div className="oo-shell oo-shell--sidebar">
@@ -94,6 +102,7 @@ export function Shell() {
             Sign-out failed: {logout.error.message} You are still signed in.
           </p>
         )}
+        <NewAlertNotices />
         <Outlet />
       </main>
     </div>
