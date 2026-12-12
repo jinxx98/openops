@@ -81,12 +81,15 @@ Agent keys are not accepted on these endpoints.
 report their interval; 15 s if they do not). A background check runs every
 `OPENOPS_OFFLINE_CHECK_S` seconds (15 by default, 0 disables it).
 
-Each server also reports `firing_alerts`, the number of its alerts currently firing.
+Each server also reports `firing_alerts`, the number of its alerts currently firing, and
+`stale_alerts`, how many of those cannot be verified because the server is offline.
 
 **Aggregation:** steps are 15 s (1 h), 90 s (6 h), 5 min (24 h) and 35 min (7 d).
 Network rates are computed between consecutive samples, using the real time
 between them, and then averaged per step; a counter that went backwards (agent
-or container restart) produces no rate rather than a negative one.
+or container restart) produces no rate rather than a negative one, and so does
+a gap: samples more than three intervals apart (the earlier sample's interval,
+or the server's for older agents).
 
 ## Alerts (session required)
 
@@ -96,7 +99,7 @@ or container restart) produces no rate rather than a negative one.
 | `POST /alert-rules` | Create a rule (`201`); `409` if the name exists |
 | `PATCH /alert-rules/{id}` | Change any field; the whole resulting rule is validated. Changing anything but the name resolves the rule's firing alerts ("rule changed"); later samples reopen them if they still apply |
 | `DELETE /alert-rules/{id}` | Delete a rule; its firing alerts are resolved first ("rule removed") |
-| `GET /alerts?status=firing\|resolved&server_id=` | Alerts, newest first, at most 100 |
+| `GET /alerts?status=firing\|resolved&server_id=&stale=true\|false` | Alerts, newest first, at most 100 |
 | `GET /events?server_id=&type=&before=` | Event log, newest first, 50 per page; pass the response's `next` as `before` for older events |
 
 Changes need the session cookie, the `X-OpenOps-CSRF: 1` header and an allowed
@@ -123,11 +126,19 @@ the agent". Default rules: CPU above 90 % for 3 samples, memory above 90 % for 3
 disk above 90 %. The evaluation rules are explained in
 [ADR-0009](../adr/0009-stateless-chronological-alert-evaluation.md).
 
-While a server is offline its other alerts keep the state they had.
+**Stale alerts:** while a server is offline, its threshold and service alerts
+stay `firing` with `stale: true` and `stale_since` (when the server was
+declared offline): the problem can no longer be verified, but it is not
+considered solved. When data arrives again the mark goes away and new samples
+decide; returning online never resolves them. `last_value_at` is the measurement
+time of the alert's last reported value or check result (null for offline
+alerts). Sequences restart after a gap in the data, as described in ADR-0009.
 
 **Event types:** `alert_fired`, `alert_resolved`, `check_missing`,
 `server_offline`, `server_online` (also written when a new server first
-reports, dated at its oldest sample).
+reports). `ts` is when it happened: the sample's time for alert events, the
+reception time for `server_offline` and `server_online`. `recorded_at` is when
+the backend learned of it, later than `ts` for alert events from late samples.
 
 The OpenAPI schema is the contract (served at `/openapi.json` in development,
 disabled in production): `frontend/openapi.json` and the

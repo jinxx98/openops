@@ -1,7 +1,7 @@
 # 0009 — Stateless, chronological alert evaluation
 
 - **Status:** Accepted
-- **Date:** 2026-12-11
+- **Date:** 2026-12-11 (gaps, staleness and the two clocks added 2026-12-12)
 
 ## Context and problem
 
@@ -47,11 +47,32 @@ Option 2, inside the ingest transaction, with the server row locked:
   it was most likely removed from the agent's configuration: the alert closes
   with the reason "check no longer reported by the agent" and a `check_missing`
   event, never as a recovery.
-- **Offline.** A background task marks a server offline after three of its
-  intervals without data. It locks rows with `SKIP LOCKED`, so it never
-  overrides an ingest in progress. Threshold and service alerts are left as they
-  were while a server is offline. A new server's first data is recorded as a
-  `server_online` event dated at its oldest sample.
+- **Two clocks.** Reception time (when the backend receives data) decides
+  reachability: online and offline status, the offline alert, and the
+  `server_offline` and `server_online` events, including a new server's first
+  contact. Measurement time (the sample's `ts`) decides everything else. Offline
+  means "no data arrives", not "the machine was down": after a network outage
+  the agent's buffered samples are evaluated at their own times, so an alert can
+  close at a moment inside the offline period. Every event also records
+  `recorded_at`, the reception time at which the backend learned of it.
+- **Gaps.** Samples A and B (B after A) are contiguous when
+  `B.ts − A.ts ≤ 3 × interval(A)`, the same allowance as offline detection.
+  Each sample stores the agent's interval; without it, the server's applies.
+  Using the earlier sample's interval keeps an interval change from hiding a
+  restart (15 s → 60 s) or inventing a gap (60 s → 15 s). `for_samples`
+  sequences, service failure streaks and absence counts restart after a gap, and
+  no network rate is computed across one. A gap never closes an open alert: only
+  a measured value past `clear_threshold`, or a passing check, does.
+- **Offline.** A background task marks a server offline after more than three of
+  its intervals without data. It locks rows with `SKIP LOCKED`, so it never
+  overrides an ingest in progress.
+- **Stale alerts.** While a server is offline, its threshold and service alerts
+  stay firing: no data is not evidence of recovery. They are reported as
+  *stale*, computed when read from the server's status and never stored, so
+  they cannot disagree with it. `stale_since` is the start of the open offline
+  alert. Coming back online only removes the mark; new samples decide the rest.
+  Each alert keeps `last_value_at`, the measurement time of the last sample
+  that reported its value or check result; it only moves forward.
 
 ## Consequences
 

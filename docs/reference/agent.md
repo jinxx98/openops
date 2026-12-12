@@ -48,7 +48,7 @@ See [`agent/examples/agent.toml`](../../agent/examples/agent.toml).
 |---|---|---|---|
 | `backend_url` | `OPENOPS_BACKEND_URL` | required | Base URL of the backend. Must be `https://` unless the host is loopback or `allow_insecure_http` is set. |
 | `api_key` / `api_key_file` | `OPENOPS_API_KEY` / `OPENOPS_API_KEY_FILE` | required | The server's key. Prefer a file readable only by the agent. Precedence, highest first: `OPENOPS_API_KEY`, `OPENOPS_API_KEY_FILE`, `api_key_file`, `api_key`. |
-| `interval_s` | `OPENOPS_INTERVAL_S` | `15` | Seconds between samples (minimum 1). |
+| `interval_s` | `OPENOPS_INTERVAL_S` | `15` | Seconds between samples, from 1 to 3600. |
 | `mounts` | `OPENOPS_MOUNTS` (comma-separated) | `["/"]` | Mount points to report (at most 32). |
 | `buffer_size` | | `240` | Samples kept while the backend is unreachable (one hour at 15 s). |
 | `batch_size` | | `100` | Samples per request (1–500). |
@@ -122,7 +122,7 @@ unit) are not detected yet. See
 | `disks` | list | One entry per mount: `mount`, `used_bytes`, `total_bytes` (from `statvfs`). |
 | `system` | object | `hostname`, `os_name` (`PRETTY_NAME` from `/etc/os-release`), `kernel`, `agent_version`. |
 | `checks` | list | Results of the configured service checks (see `openops-agent run`): `name`, `kind` (`process`, `tcp`, `http`, `systemd`), `ok`, `latency_ms` (`null` when not measured), `detail` (for example `status 503`, `connection refused`, `timed out`). Empty for `collect --once`. |
-| `interval_s` | seconds | The collection interval of `openops-agent run` (rounded up); `null` for `collect --once`. The backend uses it to decide when a server is offline. |
+| `interval_s` | seconds | The collection interval of `openops-agent run` (rounded up); `null` for `collect --once`. The backend stores it with the sample and uses it to decide when a server is offline and where the data has gaps. |
 | `errors` | object | Metric groups that could not be read, with the reason. Keys: `scope`, `cpu`, `memory`, `network`, `uptime`, `init_uptime`, `disk:<mount>`. The rest of the sample is still reported. |
 
 ## Example
