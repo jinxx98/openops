@@ -44,6 +44,24 @@
             ],
             "title": "Last Value At"
           },
+          "metric": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cpu_pct",
+                  "mem_pct",
+                  "disk_pct",
+                  "net_rx_rate",
+                  "net_tx_rate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric"
+          },
           "resolved_at": {
             "anyOf": [
               {
@@ -165,7 +183,8 @@
           "server_id",
           "server_name",
           "rule_id",
-          "rule_name"
+          "rule_name",
+          "metric"
         ],
         "title": "AlertOut",
         "type": "object"

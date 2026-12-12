@@ -274,6 +274,8 @@ export interface components {
             last_value: number | null;
             /** Last Value At */
             last_value_at: string | null;
+            /** Metric */
+            metric: ("cpu_pct" | "mem_pct" | "disk_pct" | "net_rx_rate" | "net_tx_rate") | null;
             /** Resolved At */
             resolved_at: string | null;
             /** Resolved Reason */

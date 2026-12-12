@@ -132,9 +132,9 @@ def _stale_since() -> ScalarSelect[datetime]:
     )
 
 
-def _alerts_query() -> Select[Alert, str, str, bool, datetime]:  # rule name NULL if built-in
+def _alerts_query() -> Select[Alert, str, str, str, bool, datetime]:  # rule NULL if built-in
     return (
-        select(Alert, Server.name, AlertRule.name, _stale(), _stale_since())
+        select(Alert, Server.name, AlertRule.name, AlertRule.metric, _stale(), _stale_since())
         .join(Server, Server.id == Alert.server_id)
         .outerjoin(AlertRule, AlertRule.id == Alert.rule_id)
     )
@@ -160,10 +160,11 @@ async def list_alerts(
             **{k: getattr(alert, k) for k in AlertOut.model_fields if hasattr(alert, k)},
             server_name=server_name,
             rule_name=rule_name,
+            metric=metric,
             stale=is_stale,
             stale_since=since if is_stale else None,
         )
-        for alert, server_name, rule_name, is_stale, since in rows
+        for alert, server_name, rule_name, metric, is_stale, since in rows
     ]
 
 

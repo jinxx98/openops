@@ -356,3 +356,16 @@ async def test_late_flag_uses_three_intervals(
 
 async def test_unknown_event_order_is_422(admin: httpx.AsyncClient) -> None:
     assert (await admin.get("/api/v1/events?order=random")).status_code == 422
+
+
+async def test_alerts_carry_their_rule_metric(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    await send(client, key, *(mk(i, cpu=95) for i in range(3)))
+    await age(sessions, 100)
+    await check(sessions)
+    found = {a["kind"]: a["metric"] for a in (await admin.get("/api/v1/alerts")).json()}
+    assert found == {"threshold": "cpu_pct", "offline": None}

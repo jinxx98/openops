@@ -85,6 +85,7 @@ class AlertOut(BaseModel):
     server_name: str
     rule_id: uuid.UUID | None
     rule_name: str | None
+    metric: Metric | None  # the rule's metric, for units; null for built-in alerts
 
 
 EventType = Literal[
