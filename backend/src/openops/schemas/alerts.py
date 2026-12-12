@@ -94,7 +94,9 @@ EventType = Literal[
 
 class EventOut(BaseModel):
     id: int
-    ts: datetime  # when it happened: sample time for alert events, reception time otherwise
+    # When it happened: the sample's time when samples decided it (alert fired or resolved,
+    # check missing), otherwise the backend's time (reachability, rule changed or removed).
+    ts: datetime
     recorded_at: datetime  # when the backend learned of it; later than ts for late samples
     type: EventType
     message: str

@@ -172,8 +172,15 @@ async def test_events_record_when_they_were_recorded(
     assert online.ts >= before and online.recorded_at == online.ts  # reception time
 
 
-async def test_threshold_alert_requires_last_value_at(
-    client: httpx.AsyncClient, key: str, sessions: async_sessionmaker[AsyncSession]
+@pytest.mark.parametrize(
+    ("kind", "allowed"), [("threshold", False), ("service", False), ("offline", True)]
+)
+async def test_last_value_at_required_except_for_offline_alerts(
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+    kind: str,
+    allowed: bool,
 ) -> None:
     await send(client, key, mk(0))
     sid = await server_id(sessions)
@@ -181,13 +188,16 @@ async def test_threshold_alert_requires_last_value_at(
         s.add(
             Alert(
                 server_id=sid,
-                kind="service",
-                subject="web",
+                kind=kind,
+                subject=None if kind == "offline" else "x",
                 severity="warning",
                 status="firing",
                 started_at=at(0),
                 description="x",
             )
         )
-        with pytest.raises(IntegrityError):
+        if allowed:
             await s.commit()
+        else:
+            with pytest.raises(IntegrityError):
+                await s.commit()

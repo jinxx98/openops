@@ -21,9 +21,13 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # A nullable column without a default is a catalogue change only. The CHECK is added
+    # NOT VALID: validating it would scan the whole table under an exclusive lock (blocking
+    # ingest), and every existing row is NULL, so it holds already. New rows are checked.
     op.add_column("metric_samples", sa.Column("interval_s", sa.Integer()))
-    op.create_check_constraint(
-        "metric_interval_range", "metric_samples", "interval_s BETWEEN 1 AND 3600"
+    op.execute(
+        "ALTER TABLE metric_samples ADD CONSTRAINT metric_interval_range"
+        " CHECK (interval_s BETWEEN 1 AND 3600) NOT VALID"
     )
 
 

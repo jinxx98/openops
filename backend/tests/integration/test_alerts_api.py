@@ -269,3 +269,18 @@ async def test_events_expose_recording_time(
     items = (await admin.get("/api/v1/events")).json()["items"]
     fired = next(e for e in items if e["type"] == "alert_fired")
     assert when(fired["ts"]) == at(2) and datetime.fromisoformat(fired["recorded_at"]) > at(2)
+
+
+async def test_return_after_a_gap_keeps_an_unrecovered_alert_firing(
+    admin: httpx.AsyncClient,
+    client: httpx.AsyncClient,
+    key: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    await send(client, key, *(mk(i, cpu=95) for i in range(3)))
+    await age(sessions, 100)
+    await check(sessions)
+    await send(client, key, mk(20, cpu=85))  # below the threshold, above clear (80)
+    [cpu] = (await admin.get("/api/v1/alerts?status=firing")).json()
+    assert (cpu["kind"], cpu["stale"], cpu["last_value"]) == ("threshold", False, 85)
+    assert when(cpu["last_value_at"]) == at(20)

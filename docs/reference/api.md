@@ -136,9 +136,12 @@ alerts). Sequences restart after a gap in the data, as described in ADR-0009.
 
 **Event types:** `alert_fired`, `alert_resolved`, `check_missing`,
 `server_offline`, `server_online` (also written when a new server first
-reports). `ts` is when it happened: the sample's time for alert events, the
-reception time for `server_offline` and `server_online`. `recorded_at` is when
-the backend learned of it, later than `ts` for alert events from late samples.
+reports). `ts` is when it happened: the sample's time when samples decided it
+(an alert firing or resolving, a check going missing), otherwise the backend's
+time (`server_offline`, `server_online`, a rule changed or removed).
+`recorded_at` is when the backend learned of it; it is later than `ts` for
+events decided by late samples. Such events are placed by `ts`, so they can
+appear behind a page already read.
 
 The OpenAPI schema is the contract (served at `/openapi.json` in development,
 disabled in production): `frontend/openapi.json` and the

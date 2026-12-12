@@ -355,3 +355,42 @@ async def test_rate_uses_the_interval_of_the_earlier_sample(
     assert [r for r in await rates(admin, sid) if r is not None] == pytest.approx([100.0])
     [summary] = (await admin.get("/api/v1/servers")).json()
     assert summary["latest"]["net_rx_rate"] == pytest.approx(100.0)
+
+
+async def test_rate_at_exactly_three_intervals(
+    admin: httpx.AsyncClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    sid = await new_server(sessions, "web-01")
+    t0 = now() - timedelta(minutes=10)
+    await insert_samples(
+        sessions,
+        sid,
+        [
+            {"ts": t0, "net_rx_bytes": 0, "net_tx_bytes": 0},
+            {"ts": t0 + timedelta(seconds=45), "net_rx_bytes": 4500, "net_tx_bytes": 0},
+        ],
+    )
+    assert [r for r in await rates(admin, sid) if r is not None] == pytest.approx([100.0])
+    [summary] = (await admin.get("/api/v1/servers")).json()
+    assert summary["latest"]["net_rx_rate"] == pytest.approx(100.0)
+
+
+async def test_sample_before_the_range_decides_the_first_rate(
+    admin: httpx.AsyncClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    sid = await new_server(sessions, "web-01")
+    edge = now() - timedelta(hours=1)
+    await insert_samples(
+        sessions,
+        sid,
+        [
+            {
+                "ts": edge - timedelta(seconds=30),
+                "net_rx_bytes": 0,
+                "net_tx_bytes": 0,
+                "interval_s": 60,
+            },
+            {"ts": edge + timedelta(seconds=30), "net_rx_bytes": 6000, "net_tx_bytes": 0},
+        ],
+    )
+    assert [r for r in await rates(admin, sid) if r is not None] == pytest.approx([100.0])

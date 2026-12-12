@@ -191,7 +191,9 @@ async def list_events(
         query = query.where(Event.type == type_)
     if before:
         ts, event_id = _parse_cursor(before)
-        # Keyset pagination on (ts, id): stable while new events arrive.
+        # Keyset pagination on (ts, id): pages never repeat or skip what existed when the
+        # first page was read. Events recorded later with an older ts (late samples) land
+        # behind the cursor; recorded_at tells them apart.
         query = query.where(tuple_(Event.ts, Event.id) < tuple_(ts, event_id))
     rows = (
         await db.execute(query.order_by(Event.ts.desc(), Event.id.desc()).limit(EVENTS_PAGE + 1))
