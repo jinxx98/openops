@@ -97,6 +97,12 @@ export function ServerTable({
                 </th>
                 <td>
                   <StatusBadge status={s.status} />
+                  {s.firing_alerts > 0 && (
+                    <span className="oo-sub">
+                      {s.firing_alerts} open alert{s.firing_alerts === 1 ? "" : "s"}
+                      {s.stale_alerts ? ` · ${s.stale_alerts} unverified` : ""}
+                    </span>
+                  )}
                 </td>
                 <td>
                   <Meter label={`${s.name} CPU`} value={latest?.cpu_pct} />
