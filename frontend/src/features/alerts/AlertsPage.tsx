@@ -29,7 +29,11 @@ function OpenTab() {
         />
         Hide unverified alerts
       </label>
-      <OpenAlertsTable alerts={shown} />
+      {shown.length ? (
+        <OpenAlertsTable alerts={shown} />
+      ) : (
+        <p className="oo-state">All open alerts are unverified and hidden.</p>
+      )}
     </>
   );
 }

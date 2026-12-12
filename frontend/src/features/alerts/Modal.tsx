@@ -6,12 +6,19 @@ export function Modal({
   title,
   onClose,
   children,
+  fallbackFocus,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Where focus goes if the opener no longer exists when the dialog closes. */
+  fallbackFocus?: () => HTMLElement | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const fallback = useRef(fallbackFocus);
+  useEffect(() => {
+    fallback.current = fallbackFocus;
+  });
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current!;
@@ -20,7 +27,8 @@ export function Modal({
     dialog.querySelector<HTMLElement>("input, select, button")?.focus();
     return () => {
       dialog.close();
-      opener?.focus();
+      if (opener?.isConnected) opener.focus();
+      else fallback.current?.()?.focus();
     };
   }, []);
   return (

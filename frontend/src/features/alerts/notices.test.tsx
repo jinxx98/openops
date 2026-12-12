@@ -111,3 +111,24 @@ test("a notice has no serious accessibility violations", async () => {
   await screen.findByRole("region", { name: "New alerts" });
   await expectAccessible();
 });
+
+test("a notice says when its alert has since resolved", async () => {
+  const replies = [
+    { status: 200, body: [] },
+    { status: 200, body: [DISK_STALE] },
+  ];
+  fakeApi({
+    ...ME,
+    "GET /api/v1/servers": { status: 200, body: FLEET },
+    "GET /api/v1/alerts": replies,
+  } as never);
+  renderAt("/");
+  await screen.findByRole("link", { name: "web-01" });
+  await refetch();
+  const region = await screen.findByRole("region", { name: "New alerts" });
+  replies.push({ status: 200, body: [] }); // from now on the alert is resolved
+  await refetch();
+  await refetch();
+  await waitFor(() => expect(region).toHaveTextContent("Resolved since"));
+  expect(announcements()).toHaveLength(1);
+});

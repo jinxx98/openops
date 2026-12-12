@@ -93,7 +93,17 @@ function OverviewContent({
         <Tile
           label="Open alerts"
           value={String(open)}
-          note={open === 0 ? "none open" : alerts.data ? breakdown : "…"}
+          note={
+            open === 0
+              ? "none open"
+              : !alerts.data && !alerts.error
+                ? "…"
+                : firing.length === open
+                  ? breakdown
+                  : unverified
+                    ? `${unverified} unverified`
+                    : "open now"
+          }
         />
         <Tile
           label="Highest CPU"

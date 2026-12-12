@@ -101,6 +101,7 @@ export function fieldErrors(error: unknown): {
   if (error.status === 409) fields.name = error.message;
   const prefixed = /^([a-z_]+): (.*)$/.exec(error.message);
   if (prefixed && isField(prefixed[1])) fields[prefixed[1]] = prefixed[2];
+  const unmatched: string[] = [];
   for (const item of (error.problem.errors ?? []) as { loc?: unknown[]; msg?: string }[]) {
     const message = (item.msg ?? "").replace(/^Value error, /, "");
     const located = [...(item.loc ?? [])].reverse().find(isField);
@@ -109,7 +110,12 @@ export function fieldErrors(error: unknown): {
     );
     const field = located ?? named;
     if (field) fields[field] = message.replace(new RegExp(`^${field}: `), "");
+    else if (message) unmatched.push(message);
   }
-  const form = Object.keys(fields).length ? undefined : error.message;
+  const form = unmatched.length
+    ? unmatched.join(" ")
+    : Object.keys(fields).length
+      ? undefined
+      : error.message;
   return { fields, form };
 }

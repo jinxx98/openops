@@ -30,6 +30,7 @@ export function NewAlertNotices() {
     setSpoken((current) => [...current, ...fresh].slice(-KEPT_ANNOUNCEMENTS));
   }, [alerts.data]);
 
+  const stillFiring = new Set((alerts.data ?? []).map((a) => a.id));
   const dismiss = (id: string) => setNotices((current) => current.filter((a) => a.id !== id));
 
   return (
@@ -52,6 +53,9 @@ export function NewAlertNotices() {
               <p>
                 <strong>New alert:</strong> {a.description} on{" "}
                 <Link to={`/servers/${a.server_id}`}>{a.server_name}</Link>
+                {alerts.data && !stillFiring.has(a.id) && (
+                  <span className="oo-sub"> Resolved since.</span>
+                )}
               </p>
               <Link to="/alerts" className="oo-link-more">
                 View alerts

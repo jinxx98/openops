@@ -1,5 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
+import { vi } from "vitest";
+
+// Fixture times are on 2026-12-12 (UTC): freeze "now" there so clock labels do not gain a
+// date when the suite runs on another day. Only Date is faked; timers stay real.
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date("2026-12-12T16:00:00Z"));
 
 // findBy*/waitFor: allow for a busy machine; a real failure still fails, only later.
 configure({ asyncUtilTimeout: 3_000 });

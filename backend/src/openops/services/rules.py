@@ -98,7 +98,8 @@ async def update_rule(db: AsyncSession, rule_id: uuid.UUID, patch: RulePatch) ->
     if changed - {"name"}:
         # Alerts opened under the old definition no longer describe the rule: close them and
         # let the next samples re-open them under the new one if it still applies.
-        await _resolve_rule_alerts(db, rule.id, "rule changed")
+        reason = "rule disabled" if not merged.enabled and current["enabled"] else "rule changed"
+        await _resolve_rule_alerts(db, rule.id, reason)
     for name, value in merged.model_dump().items():
         setattr(rule, name, value)
     await _commit(db, merged)

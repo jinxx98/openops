@@ -243,3 +243,55 @@ test("the navigation counts open alerts and says how many are unverified", async
   expect(within(link).getByText("3")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Events" })).toHaveAttribute("href", "/events");
 });
+
+test("an empty number is a field error and nothing is sent", async () => {
+  const calls = api({ "POST /api/v1/alert-rules": { status: 201, body: RULES[0] } });
+  renderAt("/alerts");
+  await userEvent.click(await screen.findByRole("button", { name: "New rule" }));
+  const dialog = screen.getByRole("dialog");
+  await userEvent.type(within(dialog).getByLabelText("Name"), "x");
+  await userEvent.clear(within(dialog).getByLabelText(/^Clears at/));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Create rule" }));
+  const field = within(dialog).getByLabelText(/^Clears at/);
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(field).toHaveAccessibleDescription("Enter a number.");
+  expect(field).toHaveFocus();
+  expect(calls.some((c) => c.method === "POST")).toBe(false);
+});
+
+test("after an API error the first invalid field gets focus and a summary is announced", async () => {
+  api({ "POST /api/v1/alert-rules": problem(409, "An alert rule with this name already exists.") });
+  renderAt("/alerts");
+  await userEvent.click(await screen.findByRole("button", { name: "New rule" }));
+  const dialog = screen.getByRole("dialog");
+  await userEvent.type(within(dialog).getByLabelText("Name"), "High CPU");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Create rule" }));
+  await waitFor(() => expect(within(dialog).getByLabelText("Name")).toHaveFocus());
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("Check the highlighted field: Name.");
+});
+
+test("after deleting a rule, focus goes to the New rule button", async () => {
+  const remaining = RULES.slice(1);
+  api({
+    "DELETE /api/v1/alert-rules/rule-cpu": { status: 204 },
+    "GET /api/v1/alert-rules": [
+      { status: 200, body: RULES },
+      { status: 200, body: remaining },
+    ],
+  });
+  renderAt("/alerts");
+  await userEvent.click(await screen.findByRole("button", { name: "Delete High CPU" }));
+  await userEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Delete rule" }),
+  );
+  await waitFor(() => expect(screen.queryByText("High CPU")).toBeNull());
+  expect(screen.getByRole("button", { name: "New rule" })).toHaveFocus();
+});
+
+test("hiding unverified alerts when all are unverified says so", async () => {
+  api({ "GET /api/v1/alerts": { status: 200, body: [DISK_STALE] } });
+  renderAt("/alerts");
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Hide unverified alerts" }));
+  expect(screen.getByText("All open alerts are unverified and hidden.")).toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "Open alerts" })).toBeNull();
+});

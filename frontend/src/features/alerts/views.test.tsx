@@ -117,3 +117,12 @@ test("overview with alerts has no serious accessibility violations", async () =>
   await screen.findByText(/stopped reporting/);
   await expectAccessible();
 });
+
+test("the tile shows no breakdown while the two sources disagree", async () => {
+  api({ "GET /api/v1/alerts": { status: 200, body: [CPU] } }); // servers say 3, alerts say 1
+  renderAt("/");
+  const tile = await screen.findByRole("region", { name: "Open alerts" });
+  expect(tile).toHaveTextContent("3");
+  await waitFor(() => expect(tile).not.toHaveTextContent("…"));
+  expect(tile).not.toHaveTextContent("critical");
+});

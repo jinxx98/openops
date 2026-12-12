@@ -116,6 +116,10 @@ test("a real service outage opens one alert, notifies once and resolves", async 
   const log = page.getByRole("table", { name: "Events" });
   await expect(log.getByRole("row", { name: /Alert fired.*nginx-http/ }).first()).toBeVisible();
   await expect(log.getByRole("row", { name: /Alert resolved.*nginx-http/ }).first()).toBeVisible();
+  // Announced to screen readers exactly once, despite the refreshes since.
+  await expect(
+    page.getByTestId("alert-announcements").locator("p", { hasText: title }),
+  ).toHaveCount(1);
   // Each notice is shown once: still a single one for this alert after several refreshes.
   await expect(
     page

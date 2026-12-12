@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   type Rule,
   type RuleInput,
@@ -7,6 +7,30 @@ import {
   useUpdateRule,
 } from "../../api/queries";
 import { METRICS, type Metric, type RuleField, fieldErrors, unitOf } from "./format";
+
+const NUMBERS = ["threshold", "clear_threshold", "for_samples"] as const;
+const LABELS: Record<RuleField, string> = {
+  name: "Name",
+  metric: "Metric",
+  operator: "Condition",
+  threshold: "Threshold",
+  clear_threshold: "Clears at",
+  for_samples: "Consecutive samples",
+  severity: "Severity",
+  server_id: "Servers",
+  mount: "Mount",
+  enabled: "Enabled",
+};
+
+/** Empty or non-numeric values never reach the API (Number("") would be 0). */
+function localErrors(d: Draft): Partial<Record<RuleField, string>> {
+  const errors: Partial<Record<RuleField, string>> = {};
+  for (const key of NUMBERS) {
+    const value = d[key].trim();
+    if (value === "" || !Number.isFinite(Number(value))) errors[key] = "Enter a number.";
+  }
+  return errors;
+}
 import { Modal } from "./Modal";
 
 type Draft = Record<Exclude<RuleField, "enabled">, string> & { enabled: boolean };
@@ -65,20 +89,40 @@ export function RuleDialog({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(rule ? toDraft(rule) : NEW);
+  const [local, setLocal] = useState<Partial<Record<RuleField, string>>>({});
+  const [attempt, setAttempt] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
   const create = useCreateRule();
   const update = useUpdateRule();
   const pending = create.isPending || update.isPending;
   const error = create.error ?? update.error;
-  const { fields, form } = error ? fieldErrors(error) : { fields: {}, form: undefined };
+  const fromApi = error ? fieldErrors(error) : { fields: {}, form: undefined };
+  const fields = { ...fromApi.fields, ...local };
+  const form = fromApi.form;
+  const invalid = (Object.keys(fields) as RuleField[]).filter((k) => fields[k]);
+
+  // After each failed attempt (local or from the API), move to the first field to fix.
+  useEffect(() => {
+    if (attempt) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [attempt]);
   const set = (key: keyof Draft) => (value: string | boolean) =>
     setDraft((d) => ({ ...d, [key]: value }));
   const unit = unitOf(draft.metric as Metric);
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    const problems = localErrors(draft);
+    setLocal(problems);
+    if (Object.keys(problems).length) {
+      setAttempt((n) => n + 1);
+      return;
+    }
+    create.reset();
+    update.reset();
     const body = toInput(draft);
-    if (rule) update.mutate({ id: rule.id, patch: body }, { onSuccess: onClose });
-    else create.mutate(body, { onSuccess: onClose });
+    const after = { onSuccess: onClose, onError: () => setAttempt((n) => n + 1) };
+    if (rule) update.mutate({ id: rule.id, patch: body }, after);
+    else create.mutate(body, after);
   }
 
   function field(key: RuleField, label: string, input: (props: FieldProps) => React.ReactNode) {
@@ -125,12 +169,17 @@ export function RuleDialog({
 
   return (
     <Modal title={rule ? `Edit ${rule.name}` : "New alert rule"} onClose={onClose}>
-      <form onSubmit={submit} noValidate>
-        {form && (
-          <p role="alert" className="oo-alert oo-tone-crit">
-            {form}
-          </p>
-        )}
+      <form ref={formRef} onSubmit={submit} noValidate>
+        <div role="alert">
+          {form ? (
+            <p className="oo-alert oo-tone-crit">{form}</p>
+          ) : invalid.length ? (
+            <p className="oo-alert oo-tone-crit">
+              Check the highlighted field{invalid.length === 1 ? "" : "s"}:{" "}
+              {invalid.map((k) => LABELS[k]).join(", ")}.
+            </p>
+          ) : null}
+        </div>
         {rule && (
           <p className="oo-sub">
             When you save changes other than the name, the open alerts of this rule will be resolved

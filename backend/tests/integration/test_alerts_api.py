@@ -185,7 +185,7 @@ async def test_patching_a_rule_resolves_its_firing_alerts(
 ) -> None:
     rule = (await admin.post(RULES, json=NEW_RULE, headers=CSRF)).json()
     await send(client, key, mk(0, cpu=75), mk(1, cpu=75))
-    await admin.patch(f"{RULES}/{rule['id']}", json={"enabled": False}, headers=CSRF)
+    await admin.patch(f"{RULES}/{rule['id']}", json={"threshold": 72}, headers=CSRF)
     assert (await admin.get("/api/v1/alerts?status=firing")).json() == []
     [resolved] = (await admin.get("/api/v1/alerts?status=resolved")).json()
     assert resolved["resolved_reason"] == "rule changed"
@@ -369,3 +369,13 @@ async def test_alerts_carry_their_rule_metric(
     await check(sessions)
     found = {a["kind"]: a["metric"] for a in (await admin.get("/api/v1/alerts")).json()}
     assert found == {"threshold": "cpu_pct", "offline": None}
+
+
+async def test_turning_a_rule_off_resolves_its_alerts_as_disabled(
+    admin: httpx.AsyncClient, client: httpx.AsyncClient, key: str
+) -> None:
+    rule = (await admin.post(RULES, json=NEW_RULE, headers=CSRF)).json()
+    await send(client, key, mk(0, cpu=75), mk(1, cpu=75))
+    await admin.patch(f"{RULES}/{rule['id']}", json={"enabled": False}, headers=CSRF)
+    [resolved] = (await admin.get("/api/v1/alerts?status=resolved")).json()
+    assert resolved["resolved_reason"] == "rule disabled"

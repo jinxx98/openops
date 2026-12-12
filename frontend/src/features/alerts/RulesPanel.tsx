@@ -1,5 +1,5 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   type Rule,
   type ServerSummary,
@@ -22,6 +22,7 @@ export function RulesPanel({ servers }: { servers: ServerSummary[] }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const names = new Map(servers.map((s) => [s.id, s.name]));
   const failure = update.error ?? remove.error;
+  const newButton = useRef<HTMLButtonElement>(null);
 
   return (
     <section className="oo-panel" aria-labelledby="rules-h">
@@ -29,13 +30,19 @@ export function RulesPanel({ servers }: { servers: ServerSummary[] }) {
         <h2 id="rules-h" className="oo-h2">
           Alert rules
         </h2>
-        <button type="button" className="oo-button" onClick={() => setEditing({ mode: "new" })}>
+        <button
+          ref={newButton}
+          type="button"
+          className="oo-button"
+          onClick={() => setEditing({ mode: "new" })}
+        >
           <Plus aria-hidden="true" size={14} /> New rule
         </button>
       </div>
       <p className="oo-sub">
         Built-in alerts are always on: a server offline (critical) and a service check failing twice
         in a row (warning). A rule for one server replaces the rules for all servers on that metric.
+        Turning a rule off resolves its open alerts.
       </p>
       {failure && (
         <p role="alert" className="oo-alert oo-tone-crit">
@@ -115,7 +122,11 @@ export function RulesPanel({ servers }: { servers: ServerSummary[] }) {
         <RuleDialog rule={editing.rule} servers={servers} onClose={() => setEditing(null)} />
       )}
       {editing?.mode === "delete" && (
-        <Modal title={`Delete ${editing.rule.name}?`} onClose={() => setEditing(null)}>
+        <Modal
+          title={`Delete ${editing.rule.name}?`}
+          onClose={() => setEditing(null)}
+          fallbackFocus={() => newButton.current}
+        >
           <p>Its open alerts will be resolved (“rule removed”). This cannot be undone.</p>
           <div className="oo-dialog__actions">
             <button type="button" className="oo-button" onClick={() => setEditing(null)}>

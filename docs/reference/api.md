@@ -97,7 +97,7 @@ or the server's for older agents).
 |---|---|
 | `GET /alert-rules` | All rules |
 | `POST /alert-rules` | Create a rule (`201`); `409` if the name exists |
-| `PATCH /alert-rules/{id}` | Change any field; the whole resulting rule is validated. Changing anything but the name resolves the rule's firing alerts ("rule changed"); later samples reopen them if they still apply |
+| `PATCH /alert-rules/{id}` | Change any field; the whole resulting rule is validated. Changing anything but the name resolves the rule's firing alerts ("rule changed", or "rule disabled" when it is turned off); later samples reopen them if they still apply |
 | `DELETE /alert-rules/{id}` | Delete a rule; its firing alerts are resolved first ("rule removed") |
 | `GET /alerts?status=firing\|resolved&server_id=&stale=true\|false` | Alerts, newest first, at most 100 |
 | `GET /events?server_id=&type=&order=occurred\|recorded&before=` | Event log, newest first, 50 per page; pass the response's `next` as `before` (same `order`) for older events. `occurred` (default) orders by when events happened, `recorded` by when the backend recorded them, so events from late samples appear among the newest |
