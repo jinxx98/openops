@@ -60,7 +60,7 @@ test("keyboard order starts with the skip link and reaches every control", async
   renderAt("/");
   await screen.findByRole("link", { name: "web-01" });
   const order: string[] = [];
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     await userEvent.tab();
     order.push(document.activeElement?.textContent?.trim() ?? "");
   }
@@ -69,6 +69,8 @@ test("keyboard order starts with the skip link and reaches every control", async
     "Skip to content",
     "Overview",
     "Servers",
+    "Alerts",
+    "Events",
     "Dark theme",
     "Sign out",
     "All servers",

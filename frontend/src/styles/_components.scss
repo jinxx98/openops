@@ -598,7 +598,7 @@ li.oo-timeline__item {
   &--primary {
     background: var(--oo-accent);
     border-color: var(--oo-accent);
-    color: #fff;
+    color: var(--oo-on-fill, #fff);
   }
   &--primary:hover {
     background: var(--oo-accent);
@@ -738,4 +738,103 @@ fieldset.oo-segmented {
 }
 .oo-login .oo-title {
   margin-bottom: 1rem;
+}
+
+// Alerting (M5)
+.oo-unverified {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--oo-text-muted);
+}
+.oo-table tr.is-stale .oo-badge {
+  opacity: 0.75;
+}
+.oo-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  margin-bottom: 0.75rem;
+  input {
+    margin: 0;
+  }
+}
+.oo-row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.oo-dialog {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--oo-border);
+  border-radius: var(--oo-radius);
+  background: var(--oo-surface);
+  color: var(--oo-text);
+  &::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+  .oo-h2 {
+    margin-bottom: 0.75rem;
+  }
+}
+.oo-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.oo-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0 0.75rem;
+}
+.oo-root .oo-field select {
+  margin: 0;
+  min-height: 0;
+  padding: 0.45rem 0.6rem;
+  background: var(--oo-surface);
+  color: var(--oo-text);
+  border: 1px solid var(--oo-border);
+  border-radius: var(--oo-radius);
+  font: inherit;
+}
+.oo-field [aria-invalid="true"] {
+  border-color: var(--oo-crit);
+}
+.oo-field__error {
+  font-size: 0.75rem;
+  color: var(--oo-crit);
+}
+.oo-button--danger {
+  background: var(--oo-crit);
+  border-color: var(--oo-crit);
+  color: var(--oo-on-fill, #fff);
+  &:hover {
+    background: var(--oo-crit);
+    filter: brightness(1.1);
+  }
+}
+.oo-late {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--oo-text-muted);
+  margin-left: 0.4rem;
+}
+.oo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-bottom: 0.75rem;
+  .oo-field {
+    margin-bottom: 0;
+  }
 }

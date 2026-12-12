@@ -22,6 +22,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
+    // Clock times in assertions are written in UTC.
+    env: { TZ: "UTC" },
     css: false,
     exclude: ["e2e/**", "node_modules/**", "tools/**"],
   },
