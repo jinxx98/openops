@@ -18,7 +18,9 @@ from openops.api.routes import alerts, auth, health, ingest, servers
 from openops.core.config import Settings, get_settings
 from openops.db import create_engine, session_factory
 from openops.schemas.ingest import IngestBatch
-from openops.services.liveness import check_offline, run_offline_loop
+from openops.services.liveness import check_offline
+from openops.services.periodic import run_periodic
+from openops.services.retention import prune
 
 API_PREFIX = "/api/v1"
 LOGIN_MAX_BYTES = 16 * 1024  # a username and password, with room to spare
@@ -54,7 +56,7 @@ def _install_openapi(app: FastAPI) -> None:
 def _lifespan(settings: Settings):  # type: ignore[no-untyped-def]
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if settings.offline_check_s <= 0:
+        if settings.offline_check_s <= 0 and settings.retention_interval_s <= 0:
             yield
             return
         engine = create_engine(settings.database_url)
@@ -64,15 +66,38 @@ def _lifespan(settings: Settings):  # type: ignore[no-untyped-def]
             async with sessions() as db:
                 return await check_offline(db, datetime.now(UTC))
 
+        async def retain() -> object:
+            return await prune(
+                sessions,
+                datetime.now(UTC),
+                samples_days=settings.retention_samples_days,
+                history_days=settings.retention_history_days,
+            )
+
         stop = asyncio.Event()
-        task = asyncio.create_task(
-            run_offline_loop(check, interval_s=settings.offline_check_s, stop=stop)
-        )
+        loops = []
+        if settings.offline_check_s > 0:
+            loops.append(
+                run_periodic(
+                    check, name="offline check", interval_s=settings.offline_check_s, stop=stop
+                )
+            )
+        if settings.retention_interval_s > 0:
+            loops.append(
+                run_periodic(
+                    retain,
+                    name="retention",
+                    interval_s=settings.retention_interval_s,
+                    stop=stop,
+                    timeout_s=600,
+                )
+            )
+        tasks = [asyncio.create_task(loop) for loop in loops]
         try:
             yield
         finally:
             stop.set()
-            await task
+            await asyncio.gather(*tasks)
             await engine.dispose()
 
     return lifespan

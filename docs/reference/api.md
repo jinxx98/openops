@@ -81,6 +81,20 @@ Agent keys are not accepted on these endpoints.
 report their interval; 15 s if they do not). A background check runs every
 `OPENOPS_OFFLINE_CHECK_S` seconds (15 by default, 0 disables it).
 
+**Retention:** once at start-up and then every `OPENOPS_RETENTION_INTERVAL_S`
+seconds (3600 by default, 0 disables it) the backend deletes, in small batches:
+
+- samples older than `OPENOPS_RETENTION_SAMPLES_DAYS` days (7 by default), with
+  their disk and service-check rows;
+- resolved alerts whose `resolved_at` is older than
+  `OPENOPS_RETENTION_HISTORY_DAYS` days (90 by default). A firing alert is never
+  deleted, however old;
+- events whose `ts` is older than the same history limit. The limit applies to
+  when the event happened (`ts`), not to when it was received (`recorded_at`):
+  an event received recently but dated before the limit is deleted at the next run.
+
+A server whose samples have all expired stays listed, with no latest values.
+
 Each server also reports `firing_alerts`, the number of its alerts currently firing, and
 `stale_alerts`, how many of those cannot be verified because the server is offline.
 

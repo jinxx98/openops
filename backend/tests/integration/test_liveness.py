@@ -7,7 +7,8 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from openops.models import Alert, Event, Server
-from openops.services.liveness import check_offline, run_offline_loop
+from openops.services.liveness import check_offline
+from openops.services.periodic import run_periodic
 
 from .test_alerting import T0, mk, send
 
@@ -118,7 +119,7 @@ async def test_loop_runs_until_stopped() -> None:
         return 0
 
     stop = asyncio.Event()
-    task = asyncio.create_task(run_offline_loop(fake_check, interval_s=0.01, stop=stop))
+    task = asyncio.create_task(run_periodic(fake_check, name="check", interval_s=0.01, stop=stop))
     await asyncio.sleep(0.1)
     stop.set()
     await asyncio.wait_for(task, timeout=1)
@@ -136,7 +137,7 @@ async def test_loop_survives_a_hung_check() -> None:
 
     stop = asyncio.Event()
     task = asyncio.create_task(
-        run_offline_loop(hung_check, interval_s=0.01, stop=stop, timeout_s=0.02)
+        run_periodic(hung_check, name="check", interval_s=0.01, stop=stop, timeout_s=0.02)
     )
     await asyncio.sleep(0.2)
     stop.set()

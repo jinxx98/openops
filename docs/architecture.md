@@ -51,8 +51,8 @@ flowchart LR
 |---|---|---|
 | Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | implemented (`collect --once`, `run`) |
 | Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | implemented |
-| Database | Persist servers, samples, alerts and events; enforce alert deduplication | implemented (retention *planned*) |
-| Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | sign-in, overview, server list and detail implemented; alerts and events *planned* |
+| Database | Persist servers, samples, alerts and events; enforce alert deduplication | implemented, with hourly retention |
+| Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | implemented |
 
 ## Data flow
 

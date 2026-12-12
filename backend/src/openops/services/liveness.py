@@ -5,10 +5,7 @@ and ingest both lock the server row; the detector skips rows already locked by a
 re-checks the condition under its own lock, so it never overrides a fresh `online` status.
 """
 
-import asyncio
-import contextlib
 import logging
-from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from sqlalchemy import func, select
@@ -103,24 +100,3 @@ async def mark_online(db: AsyncSession, server: Server, now: datetime) -> None:
                 message=f"{server.name} is reporting again",
             )
         )
-
-
-async def run_offline_loop(
-    check: Callable[[], Awaitable[int]],
-    *,
-    interval_s: float,
-    stop: asyncio.Event,
-    timeout_s: float = 60.0,
-) -> None:
-    """Run `check` every `interval_s` until `stop` is set.
-
-    Errors are logged, not fatal; a check that hangs (a stuck connection or lock) is
-    cancelled after `timeout_s` so detection resumes on the next round.
-    """
-    while not stop.is_set():
-        try:
-            await asyncio.wait_for(check(), timeout=timeout_s)
-        except Exception:
-            log.exception("offline check failed")
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=interval_s)
