@@ -48,12 +48,9 @@ test("server detail: time to redraw the 7-day charts", async ({ page }) => {
     const line = cpu.locator(".recharts-line-curve").first();
     const before = await line.getAttribute("d");
     const started = Date.now();
-    const response = page.waitForResponse((r) => r.url().includes("/metrics?range="));
     await page.getByRole("button", { name: range }).click();
-    const served = (await response).request().timing().responseEnd;
     await expect(line).not.toHaveAttribute("d", before ?? "");
     if (range === "7 d") timings.push(Date.now() - started);
-    console.log(`${range}: response ${served.toFixed(0)} ms after request start`);
   }
   timings.sort((a, b) => a - b);
   const median = timings[Math.floor(timings.length / 2)];

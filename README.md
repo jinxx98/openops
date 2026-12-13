@@ -65,6 +65,7 @@ API locally with `make -C backend run` (health check at
 - [Run demo scenarios](docs/how-to/run-scenarios.md)
 - [Agent reference](docs/reference/agent.md)
 - [API reference](docs/reference/api.md)
+- [Quality: accessibility and performance](docs/reference/quality.md)
 - [Register a server](docs/how-to/register-a-server.md)
 
 ## Licence
