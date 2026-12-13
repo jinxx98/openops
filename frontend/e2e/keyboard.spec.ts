@@ -66,7 +66,9 @@ test("sign in, skip to content, open a server and use its tabs and charts", asyn
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: /api-01/ })).toBeVisible();
 
-  const range = page.getByRole("button", { name: "7 d" });
+  // 6 h, not 7 d: a demo started minutes ago (as in CI) has one 35-minute 7-day step,
+  // a single point and so no line to draw.
+  const range = page.getByRole("button", { name: "6 h" });
   await tabTo(page, range);
   await page.keyboard.press("Enter");
   await expect(range).toHaveAttribute("aria-pressed", "true");
