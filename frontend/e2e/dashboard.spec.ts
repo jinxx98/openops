@@ -1,26 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
-
-/** Sign-in details written by deploy/scripts/bootstrap-admin.sh. */
-function credentials() {
-  const text = readFileSync(
-    fileURLToPath(new URL("../../deploy/.demo/admin.txt", import.meta.url)),
-    "utf8",
-  );
-  const value = (key: string) => text.match(new RegExp(`^${key}: (.+)$`, "m"))?.[1] ?? "";
-  return { username: value("username"), password: value("password") };
-}
-
-async function signIn(page: Page) {
-  const { username, password } = credentials();
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Sign in to OpenOps" })).toBeVisible();
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
+import { expect, test } from "@playwright/test";
+import { scenario, signIn } from "./helpers.ts";
 
 test("an administrator monitors the three demo servers", async ({ page }) => {
   await signIn(page);
@@ -63,14 +42,6 @@ test("a wrong password is refused", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText("Invalid username or password.");
 });
 
-/** Run a demo scenario (real conditions on a demo server) from the repository root. */
-function scenario(name: string, server: string) {
-  execFileSync("make", [`scenario-${name}`, `SERVER=${server}`], {
-    cwd: fileURLToPath(new URL("../..", import.meta.url)),
-    stdio: "inherit",
-  });
-}
-
 test("a real service outage opens one alert, notifies once and resolves", async ({ page }) => {
   // Two failed checks 15 s apart, then the dashboard's 15 s refresh: allow two minutes.
   test.setTimeout(240_000);
@@ -104,6 +75,10 @@ test("a real service outage opens one alert, notifies once and resolves", async 
   } finally {
     scenario("service-up", "web-01");
   }
+  // Wait for this outage's alert to close: the Resolved tab may also list earlier ones.
+  await expect(
+    page.getByRole("table", { name: "Open alerts" }).getByRole("row", { name: new RegExp(title) }),
+  ).toHaveCount(0, { timeout: 90_000 });
   await page.getByRole("tab", { name: "Resolved" }).click();
   const resolved = page.getByRole("table", { name: "Resolved alerts" });
   await expect(resolved.getByRole("row", { name: new RegExp(title) }).first()).toContainText(

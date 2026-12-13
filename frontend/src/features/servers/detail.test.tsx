@@ -55,6 +55,15 @@ test("failing checks show their detail", async () => {
   expect(within(row).getByText("status 503")).toBeInTheDocument();
 });
 
+test("the checks table, which may scroll on narrow screens, is reachable by keyboard", async () => {
+  serve();
+  renderAt(`/servers/${ID}`);
+  await userEvent.click(await screen.findByRole("tab", { name: "Service checks" }));
+  const scroller = screen.getByRole("region", { name: "Service checks table" });
+  expect(scroller).toHaveAttribute("tabindex", "0");
+  expect(within(scroller).getByRole("table", { name: "Service checks" })).toBeInTheDocument();
+});
+
 test("changing the time range requests that range", async () => {
   const calls = serve();
   renderAt(`/servers/${ID}`);
@@ -76,6 +85,11 @@ test("each chart can be shown as a table with the same values", async () => {
   const table = within(panel).getByRole("table");
   expect(table).toHaveTextContent("20.4");
   expect(table).toHaveTextContent("93.6");
+  // The table scrolls inside the panel: keyboard users must be able to reach and scroll it.
+  const scroller = within(panel).getByRole("region", { name: "CPU utilisation data" });
+  expect(scroller).toContainElement(table);
+  await userEvent.tab();
+  expect(scroller).toHaveFocus();
 });
 
 test("an unknown server shows a not-found message", async () => {

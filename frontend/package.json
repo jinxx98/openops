@@ -13,7 +13,10 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "api:types": "npm --prefix tools/openapi ci --silent && node tools/openapi/node_modules/openapi-typescript/bin/cli.js openapi.json -o src/api/schema.d.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test --project=chromium",
+    "bundle:check": "node scripts/check-bundle.mjs dist",
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "perf": "playwright test --project=perf --reporter=list"
   },
   "dependencies": {
     "@fontsource/ubuntu-sans": "^5.3.1",

@@ -12,8 +12,12 @@ export function ChecksTable({ checks }: { checks: ServerDetail["checks"] }) {
     );
   }
   return (
-    <div className="oo-table-wrap">
+    // Scrolls on narrow screens and holds nothing focusable: make the region itself
+    // reachable by keyboard (W3C scrollable-region pattern, WCAG 2.1.1).
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <section className="oo-table-wrap" tabIndex={0} aria-label="Service checks table">
       <table className="oo-table">
+        <caption className="oo-visually-hidden">Service checks</caption>
         <thead>
           <tr>
             <th scope="col">Check</th>
@@ -41,6 +45,6 @@ export function ChecksTable({ checks }: { checks: ServerDetail["checks"] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }
