@@ -99,7 +99,7 @@ All tables below exist. Details and trade-offs are in
 - The dashboard uses a single administrator account with an httpOnly session
   cookie stored server-side; see the [API reference](reference/api.md).
 - Payloads are validated and size-limited, and samples timestamped in the
-  future are rejected. Per-key rate limiting is *planned*.
+  future are rejected. Each agent key is limited to 120 requests a minute.
 - Secrets come from environment variables and are never committed.
 - Production deployments must terminate TLS in front of the backend.
 

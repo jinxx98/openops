@@ -172,7 +172,8 @@ export interface paths {
          *
          *     The body is parsed only after the API key is verified, so anonymous clients learn
          *     nothing about the payload format. The data is stored before the response is sent,
-         *     so success is 200, not 202.
+         *     so success is 200, not 202. Each agent key may send a limited number of requests per
+         *     minute; above it the answer is 429 with Retry-After, and the agent keeps its samples.
          */
         post: operations["ingest_samples_api_v1_ingest_post"];
         delete?: never;
@@ -1327,6 +1328,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

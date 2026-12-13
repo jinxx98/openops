@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     max_ingest_bytes: int = 1_048_576
     max_batch_samples: int = 500
     max_future_skew_s: int = 300
+    # Ingest requests admitted per agent key per minute; 0 disables the limit.
+    ingest_rate_per_min: int = Field(default=120, ge=0)
     # Seconds between offline checks; 0 disables the background loop (tests run it directly).
     offline_check_s: float = 15
     # Retention (ADR-0002): samples, then resolved alerts and events, older than these are

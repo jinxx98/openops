@@ -177,6 +177,13 @@ produced by the agent (see the [agent reference](agent.md)). Unknown fields are
 rejected. `checks` is optional (up to 32 per sample, unique names), so samples
 from agents without service checks remain valid.
 
+**Rate limit:** counted per agent key, after the key is verified, so a request
+with an invalid key gets `401` and uses no budget. Each server has exactly one key,
+so the limit is also per server; rotating the key keeps the budget. Refused requests
+do not count. In normal use an agent sends 4 requests a minute (every 15 s); after an
+outage the default agent sends its buffer (up to 240 samples) in batches of 100, so 3
+requests. The limit is kept in memory by the single backend process.
+
 **Rules**
 
 | Rule | Response |
@@ -189,6 +196,7 @@ from agents without service checks remain valid.
 | Empty batch or more than 500 samples | `422` |
 | Two samples with the same `ts` in one batch | `422`, nothing stored, the timestamps are listed in `detail` |
 | A sample more than 5 minutes in the future | `422`, nothing stored |
+| More than 120 requests in one minute from the same agent key (`OPENOPS_INGEST_RATE_PER_MIN`, 0 disables the limit) | `429` with `Retry-After` in seconds, nothing stored |
 
 **Success:** `200` with
 

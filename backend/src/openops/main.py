@@ -13,7 +13,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from openops.api.errors import Problem, install_problem_handlers, problem_responses
 from openops.api.middleware import BodySizeLimitMiddleware
-from openops.api.ratelimit import LoginRateLimiter
+from openops.api.ratelimit import LoginRateLimiter, RequestRateLimiter
 from openops.api.routes import alerts, auth, health, ingest, servers
 from openops.core.config import Settings, get_settings
 from openops.db import create_engine, session_factory
@@ -116,6 +116,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.login_limiter = LoginRateLimiter()
+    app.state.ingest_limiter = (
+        RequestRateLimiter(settings.ingest_rate_per_min) if settings.ingest_rate_per_min else None
+    )
     install_problem_handlers(app)
     # No CORS middleware on purpose: the dashboard is served from the same origin.
     app.add_middleware(

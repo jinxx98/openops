@@ -78,6 +78,9 @@ At most 32 `[[checks]]` entries; each has `name` (unique, up to 64 characters), 
   samples are kept. The agent waits at least 5 s before the next attempt,
   doubling up to 5 minutes with ±20 % jitter; attempts are made at collection
   time, so with `interval_s = 15` the first retry happens about 15 s later.
+  The backend answers `429` when a key sends more than its per-minute limit (see
+  the [API reference](api.md)); the agent uses its own backoff and does not read
+  `Retry-After`, which only makes it wait longer, never lose samples.
 - On `SIGTERM` the agent stops between batches; a request already in flight
   ends within `read_timeout_s`.
 - A sample whose time is not later than the previous one (the system clock
