@@ -133,3 +133,47 @@ test.describe("320 px wide (WCAG 1.4.10 reflow, also 400 % zoom)", () => {
     expect(await sideways(), "horizontal scroll on the server detail").toBeLessThanOrEqual(0);
   });
 });
+
+/** WCAG relative-luminance contrast of two computed `rgb(...)` colours. */
+function contrast(a: string, b: string) {
+  const lum = (c: string) => {
+    const [r, g, bl] = c
+      .match(/[\d.]+/g)!
+      .slice(0, 3)
+      .map((v) => {
+        const s = Number(v) / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test.describe(`form fields, ${colorScheme}`, () => {
+    test.use({ colorScheme });
+    // axe has no rule for non-text contrast (WCAG 1.4.11): measure field borders directly.
+    test("input and select borders reach 3:1 against their surface", async ({ page }) => {
+      await page.goto("/login");
+      const login = page.getByLabel("Username");
+      const card = await login.evaluate(
+        (el) => getComputedStyle(el.closest("form")!.parentElement!).backgroundColor,
+      );
+      const border = await login.evaluate((el) => getComputedStyle(el).borderBottomColor);
+      expect(contrast(border, card), "sign-in field").toBeGreaterThanOrEqual(3);
+
+      await signIn(page);
+      await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+      await page.goto("/alerts");
+      await page.getByRole("button", { name: "New rule" }).click();
+      const dialog = page.getByRole("dialog");
+      const surface = await dialog.evaluate((el) => getComputedStyle(el).backgroundColor);
+      for (const label of ["Name", "Metric"]) {
+        const field = dialog.getByLabel(label);
+        const color = await field.evaluate((el) => getComputedStyle(el).borderBottomColor);
+        expect(contrast(color, surface), `rule dialog ${label}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+  });
+}

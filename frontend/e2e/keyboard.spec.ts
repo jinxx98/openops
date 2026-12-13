@@ -21,7 +21,10 @@ async function expectFocusVisible(target: Locator) {
 /** Press Tab until `target` has focus (at most `max` presses), then check its indicator. */
 async function tabTo(page: Page, target: Locator, max = 40) {
   for (let i = 0; i < max; i++) {
-    if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) break;
+    const focused = await target
+      .evaluate((el) => el === document.activeElement, undefined, { timeout: 1000 })
+      .catch(() => false);
+    if (focused) break;
     await page.keyboard.press("Tab");
   }
   await expectFocusVisible(target);
@@ -107,11 +110,14 @@ test("rule dialog by keyboard only: create, edit and delete a rule", async ({ pa
     "true",
   );
   await page.keyboard.press("ArrowLeft");
+  // The filter exists only while alerts are open.
   const hide = page.getByLabel("Hide unverified alerts");
-  await tabTo(page, hide);
-  await page.keyboard.press("Space");
-  await expect(hide).toBeChecked();
-  await page.keyboard.press("Space");
+  if (await hide.isVisible()) {
+    await tabTo(page, hide);
+    await page.keyboard.press("Space");
+    await expect(hide).toBeChecked();
+    await page.keyboard.press("Space");
+  }
 
   // Open, check that Tab stays inside, close with Escape: focus returns to the opener.
   const newRule = page.getByRole("button", { name: "New rule" });
@@ -119,8 +125,12 @@ test("rule dialog by keyboard only: create, edit and delete a rule", async ({ pa
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "New alert rule" });
   await expect(dialog).toBeVisible();
+  let outside = 0;
   for (let i = 0; i < 25; i++) {
     await page.keyboard.press("Tab");
+    const inDialog = await dialog.evaluate((d) => d.contains(document.activeElement));
+    outside = inDialog ? 0 : outside + 1;
+    expect(outside, "focus comes straight back into the dialog").toBeLessThanOrEqual(1);
     // A native modal dialog makes the page behind it inert: after the last control focus
     // goes to the browser's own interface (the document body here), then back inside.
     const inside = await dialog.evaluate(
@@ -132,41 +142,53 @@ test("rule dialog by keyboard only: create, edit and delete a rule", async ({ pa
   await expect(dialog).toBeHidden();
   await expectFocusVisible(newRule);
 
-  // Create.
-  await page.keyboard.press("Enter");
-  await expect(dialog).toBeVisible();
-  await tabTo(page, dialog.getByLabel("Name"));
-  await type(page, name);
-  await tabTo(page, dialog.getByLabel(/^Threshold/));
-  await type(page, "99");
-  await tabTo(page, dialog.getByLabel(/^Clears at/));
-  await type(page, "95");
-  await tabTo(page, dialog.getByLabel("Consecutive samples"));
-  await type(page, "3");
-  await tabTo(page, dialog.getByRole("button", { name: "Create rule" }));
-  await page.keyboard.press("Enter");
-  await expect(dialog).toBeHidden();
-  const rules = page.getByRole("table", { name: /rules/i });
-  await expect(rules.getByRole("row", { name: new RegExp(name) })).toBeVisible();
+  try {
+    // Create.
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await tabTo(page, dialog.getByLabel("Name"));
+    await type(page, name);
+    await tabTo(page, dialog.getByLabel(/^Threshold/));
+    await type(page, "99");
+    await tabTo(page, dialog.getByLabel(/^Clears at/));
+    await type(page, "95");
+    await tabTo(page, dialog.getByLabel("Consecutive samples"));
+    await type(page, "3");
+    await tabTo(page, dialog.getByRole("button", { name: "Create rule" }));
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    const rules = page.getByRole("table", { name: /rules/i });
+    await expect(rules.getByRole("row", { name: new RegExp(name) })).toBeVisible();
 
-  // Edit.
-  await tabTo(page, page.getByRole("button", { name: `Edit ${name}` }));
-  await page.keyboard.press("Enter");
-  const edit = page.getByRole("dialog", { name: `Edit ${name}` });
-  await tabTo(page, edit.getByLabel(/^Threshold/));
-  await type(page, "98");
-  await tabTo(page, edit.getByRole("button", { name: "Save changes" }));
-  await page.keyboard.press("Enter");
-  await expect(edit).toBeHidden();
-  await expect(rules.getByRole("row", { name: new RegExp(name) })).toContainText("98");
+    // Edit.
+    await tabTo(page, page.getByRole("button", { name: `Edit ${name}` }));
+    await page.keyboard.press("Enter");
+    const edit = page.getByRole("dialog", { name: `Edit ${name}` });
+    await tabTo(page, edit.getByLabel(/^Threshold/));
+    await type(page, "98");
+    await tabTo(page, edit.getByRole("button", { name: "Save changes" }));
+    await page.keyboard.press("Enter");
+    await expect(edit).toBeHidden();
+    await expect(rules.getByRole("row", { name: new RegExp(name) })).toContainText("98");
 
-  // Delete (this also removes what the test created).
-  await tabTo(page, page.getByRole("button", { name: `Delete ${name}` }));
-  await page.keyboard.press("Enter");
-  const confirm = page.getByRole("dialog", { name: `Delete ${name}?` });
-  await tabTo(page, confirm.getByRole("button", { name: "Delete rule" }));
-  await page.keyboard.press("Enter");
-  await expect(rules.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
+    // Delete (this also removes what the test created).
+    await tabTo(page, page.getByRole("button", { name: `Delete ${name}` }));
+    await page.keyboard.press("Enter");
+    const confirm = page.getByRole("dialog", { name: `Delete ${name}?` });
+    await tabTo(page, confirm.getByRole("button", { name: "Delete rule" }));
+    await page.keyboard.press("Enter");
+    await expect(rules.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
+  } finally {
+    // Remove the rule even if a step failed, so a local demo is left as it was.
+    const left = await page.request.get("/api/v1/alert-rules");
+    for (const rule of (await left.json()) as { id: string; name: string }[]) {
+      if (rule.name === name) {
+        await page.request.delete(`/api/v1/alert-rules/${rule.id}`, {
+          headers: { "X-OpenOps-CSRF": "1", Origin: new URL(page.url()).origin },
+        });
+      }
+    }
+  }
   // Focus is not lost: it lands on a control of the page.
   await expect(page.locator(":focus")).toHaveCount(1);
 });

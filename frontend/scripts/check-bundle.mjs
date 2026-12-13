@@ -14,11 +14,29 @@ export function measure(dist, budget = BUDGET_KB) {
   const html = readFileSync(join(dist, "index.html"), "utf8");
   const entry = html.match(/<script[^>]+src="\/?assets\/([^"]+\.js)"/)?.[1];
   if (!entry) throw new Error("no entry script in index.html");
+  // Chunks the entry imports statically are preloaded and loaded on every page: they count
+  // towards the entry budget, not as lazy chunks.
+  const preloaded = [
+    ...html.matchAll(/rel="modulepreload"[^>]+href="\/?assets\/([^"]+\.js)"/g),
+  ].map((m) => m[1]);
+  const initial = [entry, ...preloaded];
   const assets = readdirSync(join(dist, "assets"));
-  const rows = [];
-  for (const name of assets.filter((f) => f.endsWith(".js"))) {
-    const kind = name === entry ? "entry" : "chunk";
-    rows.push({ file: name, kind, kb: gzipKb(join(dist, "assets", name)), limit: budget[kind] });
+  const scripts = assets.filter((f) => f.endsWith(".js"));
+  const rows = [
+    {
+      file: initial.join(" + "),
+      kind: "entry",
+      kb: initial.reduce((sum, f) => sum + gzipKb(join(dist, "assets", f)), 0),
+      limit: budget.entry,
+    },
+  ];
+  for (const name of scripts.filter((f) => !initial.includes(f))) {
+    rows.push({
+      file: name,
+      kind: "chunk",
+      kb: gzipKb(join(dist, "assets", name)),
+      limit: budget.chunk,
+    });
   }
   const cssKb = assets
     .filter((f) => f.endsWith(".css"))

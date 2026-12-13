@@ -5,6 +5,9 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 90_000,
   retries: 0,
+  // The specs change the shared demo (a server offline, nginx down, a rule created):
+  // in CI they run one at a time so one never sees another's scenario.
+  workers: process.env.CI ? 1 : undefined,
   reporter: [["list"]],
   use: {
     baseURL: process.env.OPENOPS_URL ?? "http://127.0.0.1:8080",
