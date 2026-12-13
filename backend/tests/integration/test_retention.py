@@ -259,3 +259,34 @@ async def test_lifespan_with_loops_disabled(
     async with app.router.lifespan_context(app):
         await asyncio.sleep(0.1)
     assert await count(sessions, MetricSample) == 1
+
+
+async def test_shutdown_does_not_wait_for_a_hung_loop(
+    monkeypatch: pytest.MonkeyPatch, test_database_url: str
+) -> None:
+    """A retention run stuck on a lock must not hold the process past its stop grace."""
+    import openops.main
+    from openops.main import create_app
+
+    started = asyncio.Event()
+
+    async def hung_prune(*_: object, **__: object) -> PruneResult:
+        started.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    monkeypatch.setattr(openops.main, "prune", hung_prune)
+    monkeypatch.setattr(openops.main, "SHUTDOWN_GRACE_S", 0.1)
+    app = create_app(
+        Settings(
+            _env_file=None,
+            database_url=test_database_url,
+            offline_check_s=0,
+            retention_interval_s=3600,
+        )
+    )
+    loop = asyncio.get_running_loop()
+    async with app.router.lifespan_context(app):
+        await asyncio.wait_for(started.wait(), timeout=1)
+        stopping = loop.time()
+    assert loop.time() - stopping < 1

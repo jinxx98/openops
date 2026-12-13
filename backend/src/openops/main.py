@@ -53,6 +53,10 @@ def _install_openapi(app: FastAPI) -> None:
     app.openapi = openapi  # type: ignore[method-assign]
 
 
+# Seconds a background run may take to finish once shutdown begins (Docker allows 10).
+SHUTDOWN_GRACE_S = 5.0
+
+
 def _lifespan(settings: Settings):  # type: ignore[no-untyped-def]
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -97,7 +101,12 @@ def _lifespan(settings: Settings):  # type: ignore[no-untyped-def]
             yield
         finally:
             stop.set()
-            await asyncio.gather(*tasks)
+            # A run in progress (a retention batch waiting on a lock) gets a short grace,
+            # then is cancelled; each batch commits on its own, so only that batch rolls back.
+            pending = (await asyncio.wait(tasks, timeout=SHUTDOWN_GRACE_S))[1]
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await engine.dispose()
 
     return lifespan
