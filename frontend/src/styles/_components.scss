@@ -627,7 +627,7 @@ li.oo-timeline__item {
     margin: 0;
     background: var(--oo-surface);
     color: var(--oo-text);
-    border: 1px solid var(--oo-border);
+    border: 1px solid var(--oo-control-border);
     border-radius: var(--oo-radius);
     padding: 0.45rem 0.6rem;
     font: inherit;
@@ -801,7 +801,7 @@ fieldset.oo-segmented {
   padding: 0.45rem 0.6rem;
   background: var(--oo-surface);
   color: var(--oo-text);
-  border: 1px solid var(--oo-border);
+  border: 1px solid var(--oo-control-border);
   border-radius: var(--oo-radius);
   font: inherit;
 }

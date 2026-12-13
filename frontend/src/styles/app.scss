@@ -25,6 +25,8 @@ $font-monospace: '"ubuntu sans mono", ui-monospace, monospace';
     --oo-surface: #ffffff;
     --oo-surface-2: #eceef1;
     --oo-border: #dcdfe4;
+    // Form field borders identify the control: at least 3:1 (WCAG 1.4.11).
+    --oo-control-border: #7d8590;
     --oo-grid: #e9ebee;
     --oo-text: #16191d;
     --oo-text-muted: #59616c;
@@ -45,6 +47,7 @@ $font-monospace: '"ubuntu sans mono", ui-monospace, monospace';
     --oo-surface: #171b20;
     --oo-surface-2: #222830;
     --oo-border: #2b323a;
+    --oo-control-border: #6b7480;
     --oo-grid: #232a31;
     --oo-text: #e6e9ed;
     --oo-text-muted: #9aa3ad;
