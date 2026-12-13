@@ -79,7 +79,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          npx playwright test
+          npm run e2e
       - name: Stop nginx on web-01 and check that the failure is stored
         run: |
           make scenario-service-down SERVER=web-01

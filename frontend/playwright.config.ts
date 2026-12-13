@@ -10,5 +10,9 @@ export default defineConfig({
     baseURL: process.env.OPENOPS_URL ?? "http://127.0.0.1:8080",
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /perf\.spec\.ts/ },
+    // Measurements only (`npm run perf`): timings on shared CI runners are not comparable.
+    { name: "perf", use: { ...devices["Desktop Chrome"] }, testMatch: /perf\.spec\.ts/ },
+  ],
 });
