@@ -27,6 +27,7 @@ export default defineConfig({
     // UI tests with dialogs and typing take a few seconds on a busy or slow machine (CI).
     testTimeout: 15_000,
     css: false,
-    exclude: ["e2e/**", "node_modules/**", "tools/**"],
+    // scripts/ are Node tools tested with node --test (npm run test:scripts).
+    exclude: ["e2e/**", "node_modules/**", "tools/**", "scripts/**"],
   },
 });
