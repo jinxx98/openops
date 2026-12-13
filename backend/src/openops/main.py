@@ -13,12 +13,14 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from openops.api.errors import Problem, install_problem_handlers, problem_responses
 from openops.api.middleware import BodySizeLimitMiddleware
-from openops.api.ratelimit import LoginRateLimiter
+from openops.api.ratelimit import LoginRateLimiter, RequestRateLimiter
 from openops.api.routes import alerts, auth, health, ingest, servers
 from openops.core.config import Settings, get_settings
 from openops.db import create_engine, session_factory
 from openops.schemas.ingest import IngestBatch
-from openops.services.liveness import check_offline, run_offline_loop
+from openops.services.liveness import check_offline
+from openops.services.periodic import run_periodic
+from openops.services.retention import prune
 
 API_PREFIX = "/api/v1"
 LOGIN_MAX_BYTES = 16 * 1024  # a username and password, with room to spare
@@ -51,10 +53,14 @@ def _install_openapi(app: FastAPI) -> None:
     app.openapi = openapi  # type: ignore[method-assign]
 
 
+# Seconds a background run may take to finish once shutdown begins (Docker allows 10).
+SHUTDOWN_GRACE_S = 5.0
+
+
 def _lifespan(settings: Settings):  # type: ignore[no-untyped-def]
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if settings.offline_check_s <= 0:
+        if settings.offline_check_s <= 0 and settings.retention_interval_s <= 0:
             yield
             return
         engine = create_engine(settings.database_url)
@@ -64,15 +70,43 @@ def _lifespan(settings: Settings):  # type: ignore[no-untyped-def]
             async with sessions() as db:
                 return await check_offline(db, datetime.now(UTC))
 
+        async def retain() -> object:
+            return await prune(
+                sessions,
+                datetime.now(UTC),
+                samples_days=settings.retention_samples_days,
+                history_days=settings.retention_history_days,
+            )
+
         stop = asyncio.Event()
-        task = asyncio.create_task(
-            run_offline_loop(check, interval_s=settings.offline_check_s, stop=stop)
-        )
+        loops = []
+        if settings.offline_check_s > 0:
+            loops.append(
+                run_periodic(
+                    check, name="offline check", interval_s=settings.offline_check_s, stop=stop
+                )
+            )
+        if settings.retention_interval_s > 0:
+            loops.append(
+                run_periodic(
+                    retain,
+                    name="retention",
+                    interval_s=settings.retention_interval_s,
+                    stop=stop,
+                    timeout_s=600,
+                )
+            )
+        tasks = [asyncio.create_task(loop) for loop in loops]
         try:
             yield
         finally:
             stop.set()
-            await task
+            # A run in progress (a retention batch waiting on a lock) gets a short grace,
+            # then is cancelled; each batch commits on its own, so only that batch rolls back.
+            pending = (await asyncio.wait(tasks, timeout=SHUTDOWN_GRACE_S))[1]
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await engine.dispose()
 
     return lifespan
@@ -91,6 +125,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.login_limiter = LoginRateLimiter()
+    app.state.ingest_limiter = (
+        RequestRateLimiter(settings.ingest_rate_per_min) if settings.ingest_rate_per_min else None
+    )
     install_problem_handlers(app)
     # No CORS middleware on purpose: the dashboard is served from the same origin.
     app.add_middleware(

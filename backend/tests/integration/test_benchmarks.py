@@ -94,3 +94,44 @@ async def test_server_list_response_time(
     median = statistics.median(timings)
     print(f"\nserver list: median {median * 1000:.0f} ms over 5 requests (3 servers x 7 days)")
     assert median < 0.2
+
+
+async def test_pruning_a_day_of_three_servers(sessions: async_sessionmaker[AsyncSession]) -> None:
+    """Hourly retention after a missed day: one day of three servers, with disks and checks."""
+    from openops.services.retention import prune
+
+    for name in ("prune-a", "prune-b", "prune-c"):
+        async with sessions() as s:
+            server, _ = await register_server(s, name)
+        async with sessions() as s:
+            await s.execute(
+                text(
+                    "INSERT INTO metric_samples (server_id, ts, received_at, scope, agent_uptime_s, cpu_pct,"
+                    " mem_used_bytes, mem_limit_bytes, net_rx_bytes, net_tx_bytes)"
+                    " SELECT :sid, now() - make_interval(secs => 15 * n), now(), 'cgroup', 1, 50, 1, 2, 0, 0"
+                    " FROM generate_series(0, 46079) AS n"  # 8 days
+                ),
+                {"sid": server.id},
+            )
+            for table, columns, values in (
+                ("disk_samples", "mount, used_bytes, total_bytes", "'/', 1, 2"),
+                (
+                    "service_checks",
+                    "name, kind, ok, latency_ms, detail",
+                    "'web', 'tcp', true, 1, 'ok'",
+                ),
+            ):
+                await s.execute(
+                    text(
+                        f"INSERT INTO {table} (server_id, ts, {columns})"
+                        f" SELECT server_id, ts, {values} FROM metric_samples WHERE server_id = :sid"
+                    ),
+                    {"sid": server.id},
+                )
+            await s.commit()
+    started = time.perf_counter()
+    result = await prune(sessions, datetime.now(UTC), samples_days=7, history_days=90)
+    elapsed = time.perf_counter() - started
+    print(f"\nretention: {result.samples} samples (plus disks and checks) in {elapsed:.2f} s")
+    assert result.samples >= 3 * 5759
+    assert elapsed < THRESHOLD_S

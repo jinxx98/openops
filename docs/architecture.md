@@ -51,8 +51,8 @@ flowchart LR
 |---|---|---|
 | Agent | Detect resource scope, collect metrics and service checks, buffer and send batches | implemented (`collect --once`, `run`) |
 | Backend API | Authenticate agents and users, validate and store samples, evaluate alerts, serve the dashboard API | implemented |
-| Database | Persist servers, samples, alerts and events; enforce alert deduplication | implemented (retention *planned*) |
-| Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | sign-in, overview, server list and detail implemented; alerts and events *planned* |
+| Database | Persist servers, samples, alerts and events; enforce alert deduplication | implemented, with hourly retention |
+| Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | implemented |
 
 ## Data flow
 
@@ -99,7 +99,7 @@ All tables below exist. Details and trade-offs are in
 - The dashboard uses a single administrator account with an httpOnly session
   cookie stored server-side; see the [API reference](reference/api.md).
 - Payloads are validated and size-limited, and samples timestamped in the
-  future are rejected. Per-key rate limiting is *planned*.
+  future are rejected. Each agent key is limited to 120 requests a minute.
 - Secrets come from environment variables and are never committed.
 - Production deployments must terminate TLS in front of the backend.
 
