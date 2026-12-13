@@ -43,7 +43,10 @@ export function ChartPanel({ title, subtitle, ...chart }: PanelProps) {
       {empty ? (
         <p className="oo-sub">No samples in this time range.</p>
       ) : asTable ? (
-        <div className="oo-data-table">
+        // It scrolls: focusable and named so keyboard users can reach and scroll it
+        // (the W3C pattern for scrollable regions, WCAG 2.1.1).
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        <section className="oo-data-table" tabIndex={0} aria-label={`${title} data`}>
           <table className="oo-table">
             <caption className="oo-visually-hidden">{title}</caption>
             <thead>
@@ -74,7 +77,7 @@ export function ChartPanel({ title, subtitle, ...chart }: PanelProps) {
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
       ) : (
         <Suspense fallback={<Loading label="Loading chart" />}>
           <TimeSeriesChart {...chart} />

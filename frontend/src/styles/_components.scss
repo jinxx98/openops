@@ -47,6 +47,11 @@ html.oo-root,
   a {
     color: var(--oo-accent);
   }
+  // Links inside running text need more than colour to stand out (WCAG 1.4.1).
+  p a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
   :focus-visible {
     outline: 2px solid var(--oo-focus);
     outline-offset: 2px;
@@ -913,4 +918,28 @@ html.oo-root li.oo-list__item {
 }
 .oo-grid-2 > .oo-panel {
   margin-top: 0;
+}
+
+// Reduced motion (beyond WCAG 2.2 AA; 2.3.3 is AAA): no transitions or animations when the
+// operating system asks for less motion. Covers Vanilla's button colour transitions too.
+@media (prefers-reduced-motion: reduce) {
+  html.oo-root *,
+  html.oo-root *::before,
+  html.oo-root *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+// High-contrast modes drop background colours: keep the meters visible with system colours.
+@media (forced-colors: active) {
+  .oo-meter__track {
+    border: 1px solid CanvasText;
+  }
+  .oo-meter__fill {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
