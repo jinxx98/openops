@@ -1,6 +1,6 @@
 [project]
 name = "openops-agent"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Lightweight agent that collects Linux system metrics and sends them to OpenOps."
 readme = "README.md"
 license = "MIT"
