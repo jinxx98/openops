@@ -1,0 +1,134 @@
+# OpenOps demo: the platform plus three monitored Ubuntu servers.
+# Start with `make demo` from the repository root. Credentials are development-only.
+name: openops-demo
+
+x-server: &server
+  networks: [demo]
+  cpus: 1
+  mem_limit: 512m
+  tmpfs:
+    - /data:size=100m
+  restart: unless-stopped
+  depends_on:
+    backend:
+      condition: service_healthy
+
+services:
+  agent-base:
+    image: openops-demo/agent-base:dev
+    build:
+      context: ..
+      dockerfile: deploy/images/agent-base/Dockerfile
+    profiles: ["build"]
+
+  db:
+    image: postgres:17
+    networks: [demo]
+    environment:
+      POSTGRES_USER: openops
+      POSTGRES_PASSWORD: openops
+      POSTGRES_DB: openops
+    volumes:
+      - demo-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openops -d openops"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    image: openops-demo/backend:dev
+    networks: [demo]
+    build:
+      context: ../backend
+    env_file:
+      # Written by deploy/scripts/bootstrap-admin.sh before the backend starts.
+      - path: .demo/admin.env
+        required: false
+    environment:
+      OPENOPS_DATABASE_URL: postgresql+asyncpg://openops:openops@db:5432/openops
+      OPENOPS_ENVIRONMENT: development
+      # Plain HTTP on localhost: the cookie cannot be Secure here (explicit, not inferred).
+      OPENOPS_SESSION_COOKIE_SECURE: "false"
+      OPENOPS_ALLOWED_ORIGINS: http://127.0.0.1:8080,http://localhost:8080
+      # Only the dashboard's nginx may set X-Forwarded-For.
+      OPENOPS_TRUSTED_PROXIES: 172.30.0.10
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Readiness, not liveness: healthy only when the database answers.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=2)"
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  web-01:
+    <<: *server
+    image: openops-demo/web:dev
+    hostname: web-01
+    build:
+      context: images
+      dockerfile: web/Dockerfile
+    env_file:
+      # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
+      - path: .demo/web-01.env
+        required: false
+
+  api-01:
+    <<: *server
+    image: openops-demo/api:dev
+    hostname: api-01
+    build:
+      context: images
+      dockerfile: api/Dockerfile
+    env_file:
+      # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
+      - path: .demo/api-01.env
+        required: false
+
+  db-01:
+    <<: *server
+    image: openops-demo/db:dev
+    hostname: db-01
+    build:
+      context: images
+      dockerfile: db/Dockerfile
+    env_file:
+      # Written by deploy/scripts/bootstrap-demo.sh; optional so Compose validates before it runs.
+      - path: .demo/db-01.env
+        required: false
+
+  frontend:
+    image: openops-demo/frontend:dev
+    build:
+      context: ../frontend
+    networks:
+      demo:
+        ipv4_address: 172.30.0.10
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+networks:
+  demo:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  demo-db:

@@ -1,0 +1,16 @@
+[agent]
+backend_url = "http://backend:8000"
+# The demo's internal Docker network: the key never leaves the host.
+allow_insecure_http = true
+interval_s = 15
+mounts = ["/", "/data"]
+
+[[checks]]
+name = "postgres-process"
+kind = "process"
+target = "postgres"
+
+[[checks]]
+name = "postgres-tcp"
+kind = "tcp"
+target = "127.0.0.1:5432"

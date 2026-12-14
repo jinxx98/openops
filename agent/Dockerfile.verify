@@ -1,0 +1,11 @@
+# Throwaway Ubuntu image used only to verify cgroup-scoped metrics in a limited container.
+FROM ubuntu:24.04
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-venv stress-ng \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/agent
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir .
+ENV PATH=/opt/venv/bin:$PATH
+CMD ["sleep", "infinity"]

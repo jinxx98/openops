@@ -1,0 +1,16 @@
+[agent]
+backend_url = "http://backend:8000"
+# The demo's internal Docker network: the key never leaves the host.
+allow_insecure_http = true
+interval_s = 15
+mounts = ["/", "/data"]
+
+[[checks]]
+name = "nginx-process"
+kind = "process"
+target = "nginx"
+
+[[checks]]
+name = "nginx-http"
+kind = "http"
+target = "http://127.0.0.1/"
