@@ -4,6 +4,8 @@ All notable changes to OpenOps are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
 ## [0.1.0] - 2026-12-14
 
 The first release: a complete path from a monitored server to an operator's
@@ -44,4 +46,5 @@ dashboard, with a demo that runs on one machine.
   them needs the backend behind HTTPS.
 - The agent's buffer is in memory, and the backend runs as a single process.
 
+[Unreleased]: https://github.com/jinxx98/openops/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/jinxx98/openops/releases/tag/v0.1.0
