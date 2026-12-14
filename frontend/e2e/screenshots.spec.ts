@@ -174,4 +174,14 @@ test("README screenshots and the demo tour", async ({ browser }) => {
   const dismiss = light.getByRole("button", { name: /^Dismiss notice/ });
   while ((await dismiss.count()) > 0) await dismiss.first().click();
   await still(light, "events");
+
+  // The tour ends by switching to the dark theme with its button, as a user would.
+  await tour.getByRole("button", { name: "Dark theme" }).click();
+  await expect(tour.getByRole("button", { name: "Light theme" })).toBeVisible();
+  // The theme button sits at the foot of the sidebar; clicking it scrolls the page down.
+  await tour.evaluate(() => window.scrollTo(0, 0));
+  await frame(tour);
+  await tour.getByRole("link", { name: "Overview" }).click();
+  await expect(tour.getByRole("region", { name: "Servers online" })).toContainText("3 / 3");
+  await frame(tour);
 });
