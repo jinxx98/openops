@@ -1,5 +1,6 @@
 """Tests for scripts/check_docs.py (run: python3 -m unittest scripts/test_check_docs.py)."""
 
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -119,10 +120,51 @@ class DocsCheckTest(unittest.TestCase):
         self.assertIn("Python 3", problems[0])
         self.assertIn("8080", problems[0])
 
-    def test_ignores_external_and_superpowers_links(self) -> None:
+    def test_ignores_external_links(self) -> None:
         self.write("docs/a.md", "# A\n\n[w](https://example.com/x.md) [m](mailto:a@b.c)\n")
-        self.write("docs/superpowers/plan.md", "# P\n\n[broken](nowhere.md)\n")
         self.assertEqual(check(self.root), [])
+
+    def test_skips_documents_git_ignores(self) -> None:
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        (self.root / ".git/info/exclude").write_text("docs/private/\n")
+        self.write("docs/private/notes.md", "# Notes\n\n[broken](nowhere.md)\n")
+        self.write("docs/a.md", "# A\n\n[broken](gone.md)\n")
+        problems = check(self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("gone.md", problems[0])
+
+    def test_indented_and_long_fences_are_ignored(self) -> None:
+        self.write(
+            "docs/a.md",
+            "# A\n\n- item\n\n  ```sh\n  [x](missing.md)\n  ```\n\n````md\n[y](gone.md)\n````\n",
+        )
+        self.assertEqual(check(self.root), [])
+
+    def test_badge_links_and_single_quoted_titles_are_checked(self) -> None:
+        self.blob("docs/images/b.png", 10)
+        self.write(
+            "README.md",
+            README_OK + "\n[![badge](docs/images/b.png)](docs/missing.md)\n[t](docs/gone.md 'title')\n",
+        )
+        problems = check(self.root)
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(any("docs/missing.md" in p for p in problems))
+        self.assertTrue(any("docs/gone.md" in p for p in problems))
+
+    def test_percent_encoded_paths_resolve(self) -> None:
+        self.write("docs/my notes.md", "# Notes\n")
+        self.write("docs/a.md", "# A\n\n[n](my%20notes.md)\n")
+        self.assertEqual(check(self.root), [])
+
+    def test_heading_with_a_link_uses_the_link_text(self) -> None:
+        self.assertEqual(slug("Links to [ADR-0001](adr/0001.md)"), "links-to-adr-0001")
+
+    def test_prerequisites_match_whole_words(self) -> None:
+        self.write("README.md", "# P\n\nDocker Compose, a Makefile, Python 3, ports 18000 and 8080.\n")
+        problems = check(self.root)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("make", problems[0])
+        self.assertIn("8000", problems[0])
 
 
 if __name__ == "__main__":

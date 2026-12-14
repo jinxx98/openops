@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 IMAGE_DIR = Path("docs/images")
 MAX_IMAGE_BYTES = 400_000
@@ -17,9 +19,11 @@ MAX_ANIMATION_BYTES = 2_500_000
 # Review Focus: the README must tell a newcomer everything the demo needs.
 README_PREREQUISITES = ("Docker", "Compose", "make", "Python 3", "8000", "8080")
 
-_FENCE = re.compile(r"^(```|~~~).*?^\1[^\n]*$", re.M | re.S)
+# A fenced block, possibly indented under a list item, opened by three or more ` or ~.
+_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[`~]*[ \t]*$", re.M | re.S)
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
-_MD_LINK = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+# Any `](target)`, so a badge `[![alt](image)](target)` yields both targets.
+_MD_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
 _HTML_SRC = re.compile(r"<(?:img|source|a)\b[^>]*?\b(?:src|href)=\"([^\"]+)\"", re.I)
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.M)
 _PY_VERSION = re.compile(r'^version\s*=\s*"([^"]+)"', re.M)
@@ -28,20 +32,28 @@ _CHANGELOG_RELEASE = re.compile(r"^## \[(\d+\.\d+\.\d+)\]", re.M)
 
 def slug(heading: str) -> str:
     """GitHub's anchor for a heading (before duplicate numbering)."""
-    text = heading.strip().lower().replace("`", "")
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)  # a link counts as its text
+    text = text.strip().lower().replace("`", "")
     text = re.sub(r"[^\w\- ]", "", text)
     return text.replace(" ", "-")
 
 
 def doc_files(root: Path) -> list[Path]:
+    """README, CHANGELOG and docs/**/*.md; in a git checkout, only files git does not ignore."""
     files = [root / "README.md", root / "CHANGELOG.md"]
     docs = root / "docs"
     if docs.is_dir():
-        files += [
-            p for p in sorted(docs.rglob("*.md"))
-            if "superpowers" not in p.relative_to(docs).parts
-        ]
-    return [f for f in files if f.is_file()]
+        files += sorted(docs.rglob("*.md"))
+    files = [f for f in files if f.is_file()]
+    if (root / ".git").exists():
+        listed = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z", "--", "*.md"],
+            capture_output=True,
+            check=True,
+        ).stdout.decode()
+        kept = {(root / name).resolve() for name in listed.split("\0") if name}
+        files = [f for f in files if f.resolve() in kept]
+    return files
 
 
 def _strip_code(text: str) -> str:
@@ -77,6 +89,7 @@ def check_links(root: Path) -> tuple[list[str], set[Path]]:
             if _is_external(target):
                 continue
             file_part, _, anchor = target.partition("#")
+            file_part = unquote(file_part)
             dest = (doc.parent / file_part).resolve() if file_part else doc.resolve()
             if not dest.exists():
                 problems.append(f"{rel_doc}: link to missing file {target}")
@@ -135,7 +148,9 @@ def check_versions(root: Path) -> list[str]:
 
 def check_readme(root: Path) -> list[str]:
     text = (root / "README.md").read_text()
-    missing = [term for term in README_PREREQUISITES if term not in text]
+    missing = [
+        term for term in README_PREREQUISITES if not re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text)
+    ]
     if missing:
         return [f"README.md: prerequisites not mentioned: {', '.join(missing)}"]
     return []
