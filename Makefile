@@ -1,6 +1,11 @@
-.PHONY: check check-agent check-backend check-frontend api-types demo demo-down demo-reset demo-check demo-logs
+.PHONY: check check-docs check-agent check-backend check-frontend api-types demo demo-down demo-reset demo-check demo-logs
 
-check: check-agent check-backend check-frontend
+check: check-docs check-agent check-backend check-frontend
+
+# Links, anchors, images and version numbers in README.md, CHANGELOG.md and docs/.
+check-docs:
+	python3 -m unittest discover -s scripts -p 'test_*.py'
+	python3 scripts/check_docs.py
 
 check-agent:
 	$(MAKE) -C agent lint typecheck test

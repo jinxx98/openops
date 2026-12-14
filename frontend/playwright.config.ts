@@ -14,8 +14,14 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /perf\.spec\.ts/ },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /(perf|screenshots)\.spec\.ts/,
+    },
     // Measurements only (`npm run perf`): timings on shared CI runners are not comparable.
     { name: "perf", use: { ...devices["Desktop Chrome"] }, testMatch: /perf\.spec\.ts/ },
+    // README images from the live demo (`npm run screenshots`): reviewed by eye, never in CI.
+    { name: "screenshots", testMatch: /screenshots\.spec\.ts/ },
   ],
 });

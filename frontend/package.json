@@ -1,7 +1,7 @@
 {
   "name": "openops-frontend",
   "private": true,
-  "version": "0.1.0-dev.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,7 +16,9 @@
     "e2e": "playwright test --project=chromium",
     "bundle:check": "node scripts/check-bundle.mjs dist",
     "test:scripts": "node --test scripts/*.test.mjs",
-    "perf": "playwright test --project=perf --reporter=list"
+    "perf": "playwright test --project=perf --reporter=list",
+    "screenshots": "playwright test --project=screenshots --reporter=list",
+    "gif": "scripts/make-gif.sh"
   },
   "dependencies": {
     "@fontsource/ubuntu-sans": "^5.3.1",
