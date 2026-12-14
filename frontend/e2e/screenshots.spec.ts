@@ -28,12 +28,13 @@ async function expectNoSecrets(page: Page) {
 }
 
 async function settle(page: Page) {
+  // No focus ring or hover left over from the clicks that got here; then let the colour
+  // transitions that leaving them starts finish before the picture is taken.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.waitForFunction(() =>
     document.getAnimations().every((a) => a.playState !== "running"),
   );
-  // No focus ring or hover left over from the clicks that got here.
-  await page.mouse.move(0, 0);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
 async function still(page: Page, name: string) {
