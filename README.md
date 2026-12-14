@@ -6,7 +6,7 @@ sends them over authenticated HTTP to a FastAPI backend. The backend stores the
 history in PostgreSQL, evaluates alert rules, and serves an accessible React
 dashboard for operators.
 
-![A tour of the demo: three healthy servers, CPU and memory charts, nginx stopping on web-01, the alerts that open, the failing checks, the alerts resolving and the event log](docs/images/demo.gif)
+![A tour of the demo: three healthy servers, CPU and memory charts, nginx stopping on web-01, the alerts that open, the failing checks, the alerts resolving, the event log, then the event log and the overview in the dark theme](docs/images/demo.gif)
 
 ## What it does
 
