@@ -4,9 +4,6 @@ This document describes how OpenOps is structured and how data moves through it.
 The reasons behind each choice are recorded in the
 [architecture decision records](adr/README.md).
 
-> OpenOps is in early development. Parts marked *planned* are designed but not
-> built yet.
-
 ## Purpose and scope
 
 OpenOps monitors Linux servers. It collects real system metrics and service
@@ -54,6 +51,32 @@ flowchart LR
 | Database | Persist servers, samples, alerts and events; enforce alert deduplication | implemented, with hourly retention |
 | Dashboard | Overview, server list and detail with charts, alerts, event log, rule management | implemented |
 
+## Demo deployment
+
+`make demo` runs everything on one machine with Docker Compose. Only the dashboard
+and the API are published, and only on the loopback interface.
+
+```mermaid
+flowchart LR
+    browser(["Browser"])
+
+    subgraph compose["Docker Compose on your machine"]
+        nginx["Dashboard<br/><i>nginx</i><br/>127.0.0.1:8080"]
+        backend["Backend API<br/><i>FastAPI</i><br/>127.0.0.1:8000"]
+        db[("PostgreSQL 17")]
+        subgraph servers["Monitored servers: Ubuntu 24.04, 1 CPU and 512 MiB each"]
+            web["web-01<br/>nginx + agent"]
+            api["api-01<br/>Python API + agent"]
+            dbs["db-01<br/>PostgreSQL + agent"]
+        end
+    end
+
+    browser -- "pages and /api/" --> nginx
+    nginx -- "/api/" --> backend
+    web & api & dbs -- "samples every 15 s" --> backend
+    backend --> db
+```
+
 ## Data flow
 
 1. Every 15 seconds the agent collects one sample: CPU, memory, disk per mount,
@@ -77,6 +100,56 @@ flowchart LR
    server to a bounded number of points. See
    [ADR-0005](adr/0005-polling-for-dashboard-updates.md) and
    [ADR-0002](adr/0002-wide-metrics-table-with-batched-retention.md).
+
+### From sample to alert
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant API as Backend API
+    participant DB as PostgreSQL
+    participant UI as Dashboard
+
+    loop every 15 s
+        Agent->>Agent: collect a sample, add it to the buffer
+        Agent->>API: POST /api/v1/ingest (Bearer key, batch)
+        API->>DB: store samples (duplicates ignored)
+        API->>DB: evaluate rules in timestamp order, open or resolve alerts, write events
+        API-->>Agent: 200 accepted
+    end
+    loop every 15 s
+        UI->>API: GET servers, alerts, events
+        API-->>UI: current state
+        UI->>UI: show a notice and tell screen readers once per new alert
+    end
+```
+
+## Alert lifecycle
+
+An alert has two states, `firing` and `resolved`. A threshold alert opens when a
+rule is breached for its number of consecutive samples (three for the default CPU
+and memory rules), a service alert after two failed checks in a row, and an
+offline alert when a server has sent nothing for three of its intervals.
+
+```mermaid
+stateDiagram-v2
+    [*] --> firing: rule breached, service failing or server silent
+    firing --> resolved: recovered
+    firing --> resolved: rule changed, disabled or removed
+    firing --> resolved: rule no longer applies or mount gone
+    resolved --> [*]: deleted after 90 days
+
+    note right of firing
+        While its server is offline, a threshold or service
+        alert stays firing and is shown as "Unverified"
+        (stale): no data is not evidence of recovery.
+        The next samples decide whether it resolves.
+    end note
+```
+
+"Unverified" is not a state: the backend computes it when the alert is read,
+from the server's status. The reason an alert resolved is kept with it and shown
+in the dashboard.
 
 ## Data model overview
 
