@@ -136,7 +136,7 @@ stateDiagram-v2
     [*] --> firing: rule breached, service failing or server silent
     firing --> resolved: recovered
     firing --> resolved: rule changed, disabled or removed
-    firing --> resolved: rule no longer applies or mount gone
+    firing --> resolved: rule no longer applies, mount or check gone
     resolved --> [*]: deleted after 90 days
 
     note right of firing

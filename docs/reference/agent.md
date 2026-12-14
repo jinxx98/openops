@@ -152,7 +152,7 @@ unit) are not detected yet. See
     "hostname": "api-01",
     "os_name": "Ubuntu 24.04.1 LTS",
     "kernel": "6.8.0-49-generic",
-    "agent_version": "0.1.0.dev0"
+    "agent_version": "0.1.0"
   },
   "errors": {},
   "interval_s": 15,

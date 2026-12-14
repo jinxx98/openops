@@ -4,8 +4,9 @@ This tutorial starts OpenOps together with three monitored Ubuntu servers on you
 machine, checks that real data is flowing, and stops everything again. It takes
 about five minutes, most of it building images the first time.
 
-**You need:** Docker with Compose v2.24 or later (Docker Desktop on macOS or
-Windows, Docker Engine on Linux), `make`, and Python 3 (for the check script).
+**You need:** Docker with Compose v2.24 or later (Docker Desktop on macOS,
+Docker Engine on Linux; on Windows, WSL 2, not tested), `make`, and Python 3
+(used by the demo scripts).
 
 ## 1. Start
 
@@ -93,3 +94,6 @@ make demo-reset    # also delete the stored data and the keys
   must use HTTPS.
 - Each agent keeps unsent samples in memory: they survive a backend outage but
   not a restart of the agent's container.
+- The demo network uses the fixed subnet `172.30.0.0/24` (see
+  `deploy/compose.demo.yaml`). If `make demo` reports that the pool overlaps
+  with another network, change it there.

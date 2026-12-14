@@ -16,6 +16,7 @@ if [ ! -f "$frames/01.png" ]; then
   exit 1
 fi
 
+mkdir -p "$(dirname "$out")"
 # Two seconds per frame, one palette for the whole tour, no dithering (flat UI colours), loop forever.
 ffmpeg -v error -y -framerate 0.5 -i "$frames/%02d.png" \
   -vf "split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=none" \

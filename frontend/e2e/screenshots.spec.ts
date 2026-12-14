@@ -18,7 +18,11 @@ const TITLE = "Service check nginx-http failing";
 /** Fail rather than publish an image that shows a password or an agent key. */
 async function expectNoSecrets(page: Page) {
   const { password } = credentials();
-  const text = `${page.url()}\n${await page.locator("body").innerText()}`;
+  // innerText leaves out what is typed into fields: read their values too.
+  const values = await page
+    .locator("input, textarea")
+    .evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).value).join("\n"));
+  const text = `${page.url()}\n${await page.locator("body").innerText()}\n${values}`;
   expect(text, "visible text contains an agent key").not.toContain("oo_");
   expect(text.includes(password), "visible text contains the admin password").toBe(false);
 }
@@ -165,5 +169,8 @@ test("README screenshots and the demo tour", async ({ browser }) => {
     ).toBeVisible({ timeout: 30_000 });
   }
   await frame(tour);
+  // The notices about the outage are real but crowd the event log: close them first.
+  const dismiss = light.getByRole("button", { name: /^Dismiss notice/ });
+  while ((await dismiss.count()) > 0) await dismiss.first().click();
   await still(light, "events");
 });
