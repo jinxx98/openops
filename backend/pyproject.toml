@@ -1,6 +1,6 @@
 [project]
 name = "openops-backend"
-version = "0.1.0"
+version = "0.1.1"
 description = "OpenOps backend: metric ingestion, storage, alerting and REST API."
 readme = "README.md"
 license = "MIT"
