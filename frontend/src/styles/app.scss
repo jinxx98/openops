@@ -76,6 +76,13 @@ $font-monospace: '"ubuntu sans mono", ui-monospace, monospace';
   background: var(--oo-surface);
   border-right: 1px solid var(--oo-border);
   padding: 1rem 0.75rem;
+  // Stays in view while a long page scrolls, so navigation, theme and sign-out are always
+  // reachable; it scrolls on its own only if the window is shorter than its content.
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -97,6 +104,8 @@ $font-monospace: '"ubuntu sans mono", ui-monospace, monospace';
     grid-template-columns: minmax(0, 1fr);
   }
   .oo-sidebar {
+    position: static;
+    height: auto;
     flex-direction: row;
     align-items: center;
     gap: 1rem;
