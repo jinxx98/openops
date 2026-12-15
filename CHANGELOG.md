@@ -4,6 +4,14 @@ All notable changes to OpenOps are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-15
+
+### Fixed
+
+- The dashboard's sidebar stays in view while a long page scrolls, so navigation,
+  the theme switch and sign-out are always reachable. On a desktop window they
+  used to sit below the fold of the server detail page.
+
 ## [0.1.0] - 2026-12-14
 
 The first release: a complete path from a monitored server to an operator's
@@ -44,4 +52,5 @@ dashboard, with a demo that runs on one machine.
   them needs the backend behind HTTPS.
 - The agent's buffer is in memory, and the backend runs as a single process.
 
+[0.1.1]: https://github.com/jinxx98/openops/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/jinxx98/openops/releases/tag/v0.1.0
