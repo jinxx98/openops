@@ -34,6 +34,30 @@ test("an administrator monitors the three demo servers", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sign in to OpenOps" })).toBeVisible();
 });
 
+test("the sidebar stays in view while a long page scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await signIn(page);
+  await expect(page.getByRole("region", { name: "Servers online" })).toContainText("3 / 3", {
+    timeout: 60_000,
+  });
+  await page.getByRole("region", { name: "Servers" }).getByRole("link", { name: "api-01" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /api-01/ })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "CPU utilisation" }).locator(".recharts-line-curve").first(),
+  ).toBeVisible({ timeout: 30_000 });
+  // The server detail is taller than the window: its charts run below the fold.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(640);
+
+  const theme = page.getByRole("button", { name: /theme$/ });
+  const signOut = page.getByRole("button", { name: "Sign out" });
+  for (const scrollY of [0, 10_000]) {
+    await page.evaluate((y) => window.scrollTo(0, y), scrollY);
+    await expect(theme).toBeInViewport({ ratio: 1 });
+    await expect(signOut).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("link", { name: "Overview" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("a wrong password is refused", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Username").fill("admin");
